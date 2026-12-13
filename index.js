@@ -4,134 +4,197 @@ var shouldShowAreaHighlight = false
 var shouldShowParkingMeters = false
 var meterGZones = []
 var parkingMeters = []
+var neighborhoodLayers = {};
+var routeLayers = {};
+var meterLayer = L.layerGroup();
 
 const initialPosition = { lat: 42.3507752636, lng: -71.0748797005 };
 const taggerMapId = "67a3f6d5605a8cd"
 
-async function initMap() {
-    const { Map, InfoWindow } = await google.maps.importLibrary("maps");
-    const { AdvancedMarkerElement } = await google.maps.importLibrary("marker");
+function initMap() {
+    document.getElementById('map').innerHTML = '';
+    map = L.map('map').setView(
+        [initialPosition.lat, initialPosition.lng],
+        15
+    );
 
-    map = new Map(document.getElementById("map"), {
-        center: initialPosition,
-        zoom: 15,
-        mapTypeControl: false,
-        mapId: taggerMapId,
+    map.on('click', function(e) {
+        const lat = e.latlng.lat;
+        const lng = e.latlng.lng;
+
+        const consoleText = document.getElementById("consoleText");
+
+        geocodeLatLng(lat, lng);
     });
-    
-    // Create an info window to share between markers.
-    const infoWindow = new InfoWindow();
 
-    // initialize the goecoder
-    geocoder = new google.maps.Geocoder();
-    
-    var colorIndex = 0
-    var meterColorIndex = 0
-    var gZoneColorsDict = []
+    L.maplibreGL({
+        style: 'https://api.maptiler.com/maps/01a26ccd-217f-77ba-94dd-99c911db7159/style.json?key=wsl6admtVG6D28dsZyfp'
+    }).addTo(map);
 
-    let locationsFromQuery = getLocationsFromQuery()
-    getSettingsFromQuery()
+    const mapLibreLayer = Object.values(map._layers).find(
+        layer => layer instanceof L.MaplibreGL
+    );
+
+    const glMap = mapLibreLayer.getMaplibreMap();
+
+    glMap.on("styleimagemissing", function(e) {
+        // console.warn("Missing map icon:", e.id);
+
+        if (!glMap.hasImage(e.id)) {
+            glMap.addImage(e.id, {
+                width: 1,
+                height: 1,
+                data: new Uint8Array([0, 0, 0, 0])
+            });
+        }
+    });
+
+    loadNeighborhoodBoundaries();
+
+    let colorIndex = 0;
+    let meterColorIndex = 0;
+    let gZoneColorsDict = [];
+
+    let locationsFromQuery = getLocationsFromQuery();
+
+    const hasLocationFilter =
+        new URLSearchParams(window.location.search).has("locationsFilter");
+
+    getSettingsFromQuery();
+
+    const parkingMetersCheckbox = document.getElementById(
+        "settings-showParkingMeters"
+    );
+
+    parkingMetersCheckbox.addEventListener("change", function() {
+        shouldShowParkingMeters = this.checked;
+
+        if (this.checked) {
+            meterLayer.addTo(map);
+        } else {
+            map.removeLayer(meterLayer);
+        }
+    });
 
     for (let i in includedLocations) {
-        let locations = includedLocations[i]
+        let locations = includedLocations[i];
 
-        if (locationsFromQuery.length && !locationsFromQuery.includes(locations.name)) {
-            continue
+        const isSelected =
+            !hasLocationFilter ||
+            locationsFromQuery.includes(locations.name);
+
+        let color = colors[colorIndex];
+
+        // Create a separate layer group for this route
+        const routeLayer = L.layerGroup();
+
+        routeLayers[locations.name] = routeLayer;
+
+        // Add all route elements to this group
+        addMarkers(locations, color, routeLayer);
+
+        // Only display selected routes
+        if (isSelected) {
+            routeLayer.addTo(map);
         }
 
-        // add markers
-        let color = colors[colorIndex]
-        addMarkers(locations, color, infoWindow)
+        if (isSelected) {
+            for (let i in locations.meter_g_zones) {
+                let gZone = locations.meter_g_zones[i];
 
-        // update the gZone array, not adding duplicates (or use a set)
-        for (let i in locations.meter_g_zones) {
-            let gZone = locations.meter_g_zones[i]
-            if (!meterGZones.includes(gZone)) {
-                meterGZones.push(gZone)
-            }
-        }
-
-        colorIndex++
-        if (colorIndex == colors.length) {
-            colorIndex = 0
-        }
-    }
-
-    // add meters if wanted
-    if (shouldShowParkingMeters) {
-        for (let i in parkingMeters) {
-            let meter = parkingMeters[i]
-            
-            var gZone = meter.properties.G_ZONE
-            
-            if (!meterGZones.includes(gZone)) {
-                continue
-            }
-            
-            let objectId = meter.properties.OBJECTID
-            let meterId = meter.properties.METER_ID
-            let blkNo = meter.properties.BLK_NO
-            let meterType = meter.properties.METER_TYPE
-            let streetName = meter.properties.STREET
-            let gPmZone = meter.properties.G_PM_ZONE
-            let gDistrict = meter.properties.G_DISTRICT
-            let gPassportZones = meter.properties.G_PASSPORT_ZONES
-            let payPolicy = meter.properties.PAY_POLICY
-
-            var color = ""
-
-            // color by gZone
-            if (gZone == null) {
-                gZone = "null"
-                gZoneColorsDict[gZone] = "Gray"
-                color = "Gray"
-            }
-
-            if (gZoneColorsDict[gZone] == null) {
-                meterColorIndex++
-
-                if (meterColorIndex >= colors.length) {
-                    meterColorIndex = 0
+                if (!meterGZones.includes(gZone)) {
+                    meterGZones.push(gZone);
                 }
-
-                gZoneColorsDict[gZone] = colors[meterColorIndex]
             }
+        }
 
-            color = gZoneColorsDict[gZone]
+        colorIndex++;
 
-            var title = ""
-            title += "[objectId: " + objectId + "]\n"
-            title += "[meterId: " + meterId + "]\n"
-            title += "[blkNo: " + blkNo + "]\n"
-            title += "[meterType: " + meterType + "]\n"
-            title += "[streetName: " + streetName + "]\n"
-            title += "[gZone: " + gZone + "]\n"
-            title += "[gPmZone: " + gPmZone + "]\n"
-            title += "[gDistrict: " + gDistrict + "]\n"
-            title += "[gPassportZones: " + gPassportZones + "]\n"
-            title += "[payPolicy: " + payPolicy + "]\n"
-            
-
-            let geo = meter.geometry
-
-            if (!geo) {
-                console.log(i + ": geometry is null")
-                continue
-            }
-
-            var coords = geo.coordinates
-
-            let location = { lng: coords[0], lat: coords[1] }
-            
-            
-            addMeter(location, title, color, infoWindow)
+        if (colorIndex == colors.length) {
+            colorIndex = 0;
         }
     }
 
-    setupSideNav()
-    setupCommentsNav()
-    setupGetCurrentPosition()
-    monitor_position(map)
+    
+    for (let i in parkingMeters) {
+        let meter = parkingMeters[i];
+
+        var gZone = meter.properties.G_ZONE;
+
+        if (!meterGZones.includes(gZone)) {
+            continue;
+        }
+
+        let objectId = meter.properties.OBJECTID;
+        let meterId = meter.properties.METER_ID;
+        let blkNo = meter.properties.BLK_NO;
+        let meterType = meter.properties.METER_TYPE;
+        let streetName = meter.properties.STREET;
+        let gPmZone = meter.properties.G_PM_ZONE;
+        let gDistrict = meter.properties.G_DISTRICT;
+        let gPassportZones = meter.properties.G_PASSPORT_ZONES;
+        let payPolicy = meter.properties.PAY_POLICY;
+
+        var color = "";
+
+        if (gZone == null) {
+            gZone = "null";
+            gZoneColorsDict[gZone] = "Gray";
+        }
+
+        if (gZoneColorsDict[gZone] == null) {
+            meterColorIndex++;
+
+            if (meterColorIndex >= colors.length) {
+                meterColorIndex = 0;
+            }
+
+            gZoneColorsDict[gZone] = colors[meterColorIndex];
+        }
+
+        color = gZoneColorsDict[gZone];
+
+        var title = "";
+        title += "[objectId: " + objectId + "]\n";
+        title += "[meterId: " + meterId + "]\n";
+        title += "[blkNo: " + blkNo + "]\n";
+        title += "[meterType: " + meterType + "]\n";
+        title += "[streetName: " + streetName + "]\n";
+        title += "[gZone: " + gZone + "]\n";
+        title += "[gPmZone: " + gPmZone + "]\n";
+        title += "[gDistrict: " + gDistrict + "]\n";
+        title += "[gPassportZones: " + gPassportZones + "]\n";
+        title += "[payPolicy: " + payPolicy + "]\n";
+
+        let geo = meter.geometry;
+
+        if (!geo) {
+            console.log(i + ": geometry is null");
+            continue;
+        }
+
+        var coords = geo.coordinates;
+
+        let location = {
+            lng: coords[0],
+            lat: coords[1]
+        };
+
+        addMeter(location, title, color, meterLayer);
+    }
+
+    if (shouldShowParkingMeters) {
+        meterLayer.addTo(map);
+    }
+    
+
+    setupSideNav();
+    setupCommentsNav();
+    setupGetCurrentPosition();
+    monitor_position(map);
+
+    // Make sure the map renders correctly after initialization.
+    setTimeout(() => map.invalidateSize(), 100);
 }
 
 function setupSideNav() {
@@ -148,9 +211,22 @@ function setupSideNav() {
         checkboxElement.setAttribute("type", "checkbox")
         checkboxElement.setAttribute("value", locations.name)
         checkboxElement.setAttribute("name", "locations")
-        if (locationsFromQuery.includes(locations.name) || !locationsFromQuery.length) {
-            checkboxElement.setAttribute("checked", "true")
+        
+        const hasLocationFilter = new URLSearchParams(window.location.search).has("locationsFilter");
+
+        if (!hasLocationFilter || locationsFromQuery.includes(locations.name)) {
+            checkboxElement.checked = true;
         }
+
+        checkboxElement.addEventListener("change", function() {
+            const routeLayer = routeLayers[locations.name];
+
+            if (this.checked) {
+                map.addLayer(routeLayer);
+            } else {
+                map.removeLayer(routeLayer);
+            }
+        });
 
         var titleDivElement = document.createElement("div")
         titleDivElement.setAttribute("class", "navCheckBoxDiv")
@@ -163,17 +239,25 @@ function setupSideNav() {
         addLineBreak(routeForm)
     }
 
-    // Add controls to the map, allowing users to hide/show features.
-    const navControl = document.getElementById("left-nav-control");
+    const navButton = document.getElementById("left-nav-control");
 
-    map.controls[google.maps.ControlPosition.TOP_LEFT].push(navControl);
+    const navControl = L.control({ position: 'topleft' });
+
+    navControl.onAdd = function() {
+    const container = L.DomUtil.create('div', 'leaflet-bar');
+
+    container.appendChild(navButton);
+
+    L.DomEvent.disableClickPropagation(container);
+
+    return container;
+};
+
+navControl.addTo(map);
 }
 
 function setupCommentsNav() {
-    // Add controls to the map, allowing users to hide/show features.
-    const commentsNavControl = document.getElementById("comments-nav-control");
-
-    map.controls[google.maps.ControlPosition.TOP_LEFT].push(commentsNavControl);
+    // The comments button is positioned using the existing page CSS.
 }
 
 function addLineBreak(element) {
@@ -190,6 +274,11 @@ function getLocationsFromQuery() {
     }
 
     return locations
+}
+
+function getNeighborhoodsFromQuery() {
+    const searchParams = new URLSearchParams(window.location.search);
+    return searchParams.getAll("neighborhoods");
 }
 
 function getSettingsFromQuery() {
@@ -210,222 +299,354 @@ function getSettingsFromQuery() {
     }
 }
 
-function addMarkers(locations, color, infoWindow) {
-    var colorIndex = 0
-    var areaMarkers = []
+function addMarkers(locations, color, routeLayer) {
+    var colorIndex = 0;
+    var areaMarkers = [];
 
     for (let i in locations.route) {
-        let path = locations.route[i]
+        let path = locations.route[i];
 
         for (let i in path.coords) {
-            let position = path.coords[i]
-            let title = "[" + locations.name + "] " + path.title 
-            addMarker(position, title, color, infoWindow)
-            areaMarkers.push(position)
+            let position = path.coords[i];
+            let title = "[" + locations.name + "] " + path.title;
+
+            addMarker(position, title, color, routeLayer);
+            areaMarkers.push(position);
         }
 
-        drawLines(path.coords, colors[colorIndex])
-        colorIndex++
+        drawLines(path.coords, color, routeLayer);
+
+        colorIndex++;
+
         if (colorIndex == colors.length) {
-            colorIndex = 0
+            colorIndex = 0;
         }
     }
+
     if (shouldShowAreaHighlight) {
-        drawArea(areaMarkers, color, locations.name, infoWindow)
+        drawArea(areaMarkers, color, locations.name, routeLayer);
     }
 }
 
-async function addMarker(location, title, color, infoWindow) {
-    const { AdvancedMarkerElement, PinElement } = await google.maps.importLibrary("marker");
-    
-    const pinBackground = new PinElement({
-        background: color,
-    });
-    
-    var marker = new AdvancedMarkerElement({
-      position: location,
-      map: map,
-      title: title,
-      content: pinBackground.element,
-      gmpClickable: true,
+
+function addMarker(location, title, color, routeLayer) {
+
+    const pinIcon = L.divIcon({
+        className: 'custom-map-pin',
+        html: `
+            <svg width="30" height="42" viewBox="0 0 30 42"
+                 xmlns="http://www.w3.org/2000/svg">
+                <path
+                    d="M15 1 C7 1 1 7 1 15 C1 25 15 41 15 41
+                       C15 41 29 25 29 15 C29 7 23 1 15 1Z"
+                    fill="${color}"
+                    stroke="#333"
+                    stroke-width="1.5"
+                />
+                <circle cx="15" cy="15" r="5" fill="white"/>
+            </svg>
+        `,
+        iconSize: [30, 42],
+        iconAnchor: [15, 42],
+        popupAnchor: [0, -42]
     });
 
-    marker.addListener("click", ({ domEvent, latLng }) => {
-        const { target } = domEvent;
-      
-        infoWindow.close();
-        infoWindow.setContent(marker.title);
-        infoWindow.open(marker.map, marker);
+    const marker = L.marker([
+        location.lat,
+        location.lng
+    ], {
+        icon: pinIcon
     });
+
+    marker.bindPopup(title);
+
+    marker.addTo(routeLayer);
 }
 
-async function addMeter(location, title, color, infoWindow) {
-    const { AdvancedMarkerElement, PinElement } = await google.maps.importLibrary("marker");
-    
-    // const icon = document.createElement('img');
-    // icon.src = 'images/meter-dot-white-black.png';
 
-
-    const parser = new DOMParser();
-
-    // A marker with a custom inline SVG.
-
-    var iconStrokeColor = "black"
-    var iconStrokeColorOpacity = "0.1"
-
-    // change this color based off time - 6pm or 8pm? or more!
-    var iconFillColor = color
-    var iconFillColorOpacity = "0.3"
-    
-    // create hollow circle svg image
-    const iconSvgString = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="8" stroke="' + iconStrokeColor + '" stroke-width="3" stroke-opacity="' + iconStrokeColorOpacity + '" fill-opacity="' + iconFillColorOpacity + '" fill="' + iconFillColor + '" /></svg>';
-
-    const icon = parser.parseFromString(iconSvgString, 'image/svg+xml').documentElement;
-
-    var marker = new AdvancedMarkerElement({
-      position: location,
-      map: map,
-      title: title,
-      content: icon,
-      gmpClickable: true,
-      zIndex: -99999999
-    });
-
-    marker.addListener("click", ({ domEvent, latLng }) => {
-        const { target } = domEvent;
-      
-        infoWindow.close();
-        infoWindow.setContent(marker.title);
-        infoWindow.open(marker.map, marker);
-    });
-}
-
-function drawLines(coordinates, color) {
-    var line= new google.maps.Polyline({
-        path: coordinates,
-        geodesic: true,
-        strokeColor: color,
-        strokeOpacity: 0.6,
-        strokeWeight: 3
-    });
-    
-    line.setMap(map);
-}
-
-function drawArea(coordinates, color, title, infoWindow) {
-    var bounds = new google.maps.LatLngBounds();
-    for (let i in coordinates) {
-        bounds.extend(coordinates[i]);
-    }
-      
-      // The Center of the Bermuda Triangle - (25.3939245, -72.473816)
-      let paths = polygon_paths_from_bounds(bounds)
-
-    const areaShade = new google.maps.Polygon({
-        // paths: coordinates,
-        paths: paths,
-        strokeColor: color,
-        strokeOpacity: 0.1,
-        strokeWeight: 0.5,
+function addMeter(location, title, color, layerGroup) {
+    const marker = L.circleMarker([
+        location.lat,
+        location.lng
+    ], {
+        radius: 8,
+        color: "black",
+        weight: 2,
+        opacity: 0.1,
         fillColor: color,
-        fillOpacity: 0.1,
-      });
-    
-      areaShade.setMap(map);
+        fillOpacity: 0.3
+    });
 
-      areaShade.addListener("click", ({ domEvent, latLng }) => {
-        const { target } = domEvent;
-        infoWindow.close();
-        infoWindow.setContent(title);
-        infoWindow.setPosition(bounds.getCenter())
-        infoWindow.open(areaShade.map);
+    marker.bindPopup(
+        document.createTextNode(title)
+    );
+
+    marker.addTo(layerGroup);
+}
+
+function drawLines(coordinates, color, routeLayer) {
+    const line = L.polyline(coordinates, {
+        color: color,
+        opacity: 0.6,
+        weight: 3
+    });
+
+    line.addTo(routeLayer);
+}
+
+function drawArea(coordinates, color, title, routeLayer) {
+    if (!coordinates.length) return;
+
+    const bounds = L.latLngBounds(coordinates);
+
+    const areaShade = L.rectangle(bounds, {
+        color: color,
+        weight: 0.5,
+        opacity: 0.1,
+        fillColor: color,
+        fillOpacity: 0.1
+    });
+
+    areaShade.bindPopup(title);
+    areaShade.addTo(routeLayer);
+}
+
+const neighborhoodColors = [
+    "#B71C1C", // Dark red
+    "#0D47A1", // Dark blue
+    "#1B5E20", // Dark green
+    "#6A1B9A", // Dark purple
+    "#BF360C", // Burnt orange
+    "#00695C", // Dark teal
+    "#7B1FA2", // Purple
+    "#283593", // Indigo
+    "#AD1457", // Dark pink
+    "#4E342E", // Brown
+    "#33691E", // Olive green
+    "#E65100", // Deep orange
+    "#00838F", // Dark cyan
+    "#37474F", // Blue gray
+    "#880E4F"  // Burgundy
+];
+
+function getNeighborhoodColor(name) {
+    let hash = 0;
+
+    for (let i = 0; i < name.length; i++) {
+        hash = name.charCodeAt(i) + ((hash << 5) - hash);
+    }
+
+    return neighborhoodColors[Math.abs(hash) % neighborhoodColors.length];
+}
+
+function loadNeighborhoodBoundaries() {
+    fetch("boundaries/boston-neighborhoods.geojson")
+        .then(response => {
+            if (!response.ok) {
+                throw new Error("Unable to load neighborhood boundaries");
+            }
+            return response.json();
+        })
+        .then(data => {
+            const neighborhoodsFromQuery = getNeighborhoodsFromQuery();
+            const hasNeighborhoodFilter = new URLSearchParams(window.location.search).has("neighborhoodsFilter");
+            const neighborhoods = [...data.features].sort((a, b) =>
+                a.properties.name.localeCompare(b.properties.name)
+            );
+
+            neighborhoods.forEach(feature => {
+                const name = feature.properties.name;
+                const color = getNeighborhoodColor(name);
+
+                const neighborhoodLayer = L.geoJSON(feature, {
+                    style: {
+                        color: color,
+                        weight: 2.5,
+                        opacity: 1,
+                        fillOpacity: 0
+                    },
+
+                    interactive: false,
+
+                    onEachFeature: function(feature, layer) {
+                        layer.bindTooltip(name, {
+                            permanent: true,
+                            direction: "center",
+                            className: "neighborhood-label",
+                            opacity: 1
+                        });
+
+                        layer.on("tooltipopen", function(e) {
+                            e.tooltip.getElement().style.color = color;
+                        });
+                    }
+                });
+
+                neighborhoodLayers[name] = neighborhoodLayer;
+
+                // Show only selected neighborhoods
+                const isSelected =
+                    !hasNeighborhoodFilter ||
+                    neighborhoodsFromQuery.includes(name);
+
+                if (isSelected) {
+                    neighborhoodLayer.addTo(map);
+                }
+
+                // Create checkbox
+                const container = document.getElementById(
+                    "neighborhood-form-checkboxes"
+                );
+
+                const label = document.createElement("label");
+                const checkbox = document.createElement("input");
+
+                checkbox.type = "checkbox";
+                checkbox.name = "neighborhoods";
+                checkbox.value = name;
+                checkbox.checked = isSelected;
+
+                checkbox.addEventListener("change", function() {
+                    if (this.checked) {
+                        map.addLayer(neighborhoodLayers[name]);
+                    } else {
+                        map.removeLayer(neighborhoodLayers[name]);
+                    }
+                });
+
+                const title = document.createElement("div");
+                title.className = "navCheckBoxDiv";
+                title.textContent = name;
+
+                label.appendChild(checkbox);
+                label.appendChild(title);
+
+                container.appendChild(label);
+
+                addLineBreak(container);
+            });
+        })
+        .catch(error => {
+            console.error("Neighborhood boundaries error:", error);
+        });
+}
+
+function selectAllNeighborhoods() {
+    document.querySelectorAll(
+        "#neighborhood-form-checkboxes input[type=checkbox]"
+    ).forEach(checkbox => {
+        checkbox.checked = true;
+        map.addLayer(neighborhoodLayers[checkbox.value]);
     });
 }
 
-var polygon_paths_from_bounds = function(bounds){
-    var paths = new google.maps.MVCArray();
-    var path = new google.maps.MVCArray();
-    var ne = bounds.getNorthEast();
-    var sw = bounds.getSouthWest();
-    path.push(ne);
-    path.push(new google.maps.LatLng(sw.lat(), ne.lng()));
-    path.push(sw);
-    path.push(new google.maps.LatLng(ne.lat(), sw.lng()));
-    paths.push(path);
-    return paths;
+function deselectAllNeighborhoods() {
+    document.querySelectorAll(
+        "#neighborhood-form-checkboxes input[type=checkbox]"
+    ).forEach(checkbox => {
+        checkbox.checked = false;
+        map.removeLayer(neighborhoodLayers[checkbox.value]);
+    });
 }
 
 function setupGetCurrentPosition() {
     const locationButton = document.createElement("img");
-    locationButton.setAttribute("class", "current-location-button")
-    map.controls[google.maps.ControlPosition.RIGHT_TOP].push(locationButton);
+
+    locationButton.setAttribute("class", "current-location-button");
+
+    const locationControl = L.control({ position: 'topright' });
+
+    locationControl.onAdd = function() {
+        return locationButton;
+    };
+
+    locationControl.addTo(map);
 
     locationButton.addEventListener("click", () => {
         if (current_lat && current_lng) {
-            const pos = { lat: current_lat, lng: current_lng }
-            map.panTo(pos)
-            geocodeLatLng()
+            const pos = [current_lat, current_lng];
+            map.panTo(pos);
+            geocodeLatLng(current_lat, current_lng);
         }
-    })
+    });
 }
 
 var bluedot_maker = null;
 var current_lat, current_lng;
-const monitor_position = async (map) => {
-    const { AdvancedMarkerElement } = await google.maps.importLibrary("marker");
+
+const monitor_position = (map) => {
     var geolocation_options = {
         enableHighAccuracy: true,
         timeout: 10000,
         maximumAge: 0,
     };
-    navigator.geolocation.watchPosition( (position) => {
-        var coordinates = position.coords;
-        current_lat = coordinates.latitude;
-        current_lng = coordinates.longitude;
-        if (bluedot_maker == null) {
-            const blueDotImg = document.createElement("img");
-            blueDotImg.width = 21
-            blueDotImg.height = 21
-            blueDotImg.src = 'https://upload.wikimedia.org/wikipedia/commons/8/8b/GAudit_BlueDot.png';
-            bluedot_maker = new AdvancedMarkerElement({
-                map: map,
-                content: blueDotImg,
-                position: {
-                    lat: current_lat,
-                    lng: current_lng,
-                },
-             });
-        } else {
-            bluedot_maker.position = {
-                lat: current_lat,
-                lng: current_lng,
-            };
-        }
 
-        // geocodeLatLng() // <-- getting charged!?
-    },
-    (err) => {
-        console.error(err);
-    },
-    geolocation_options
+    navigator.geolocation.watchPosition(
+        (position) => {
+            var coordinates = position.coords;
+
+            current_lat = coordinates.latitude;
+            current_lng = coordinates.longitude;
+
+            const positionLatLng = [
+                current_lat,
+                current_lng
+            ];
+
+            if (bluedot_maker == null) {
+                const blueDotIcon = L.icon({
+                    iconUrl: 'https://upload.wikimedia.org/wikipedia/commons/8/8b/GAudit_BlueDot.png',
+                    iconSize: [21, 21],
+                    iconAnchor: [10, 10]
+                });
+
+                bluedot_maker = L.marker(positionLatLng, {
+                    icon: blueDotIcon,
+                    interactive: false,
+                    zIndexOffset: 1000
+                }).addTo(map);
+
+            } else {
+                bluedot_maker.setLatLng(positionLatLng);
+            }
+        },
+        (err) => {
+            console.error(err);
+        },
+        geolocation_options
     );
 };
 
-function geocodeLatLng() {
-    const latlng = { lat: current_lat, lng: current_lng };
-  
-    geocoder
-        .geocode({ location: latlng })
-        .then((response) => {
-            if (response.results[0]) {
-                const formattedAddress = response.results[0].formatted_address
-                const consoleText = document.getElementById("consoleText");
-                consoleText.innerHTML = formattedAddress
-            } else {
-                // do nothing
-            }
-        })
-        .catch((e) => console.log("Geocoder failed due to: " + e));
+async function geocodeLatLng(lat, lng) {
+    if (lat == null || lng == null) {
+        return;
+    }
+
+    const url = new URL(
+        "https://nominatim.openstreetmap.org/reverse"
+    );
+
+    url.searchParams.set("format", "jsonv2");
+    url.searchParams.set("lat", lat);
+    url.searchParams.set("lon", lng);
+
+    try {
+        const response = await fetch(url);
+
+        if (!response.ok) {
+            throw new Error("Geocoding request failed");
+        }
+
+        const data = await response.json();
+
+        const consoleText = document.getElementById("consoleText");
+
+        consoleText.textContent =
+            data.display_name || "Address not found";
+
+    } catch (error) {
+        console.error("Geocoding failed:", error);
+    }
 }
 
 var colors = [

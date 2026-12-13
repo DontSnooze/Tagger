@@ -3,7 +3,7 @@
   height: 100%; /* 100% Full-height */
   width: 0; /* 0 width - change this with JavaScript */
   position: fixed; /* Stay in place */
-  z-index: 1; /* Stay on top */
+  z-index: 10000; /* Stay on top */
   top: 0; /* Stay at the top */
   left: 0;
   background-color: #fff;
@@ -41,6 +41,49 @@
     float: right;
     margin-top: 10px;
     margin-left: 10px;
+}
+
+.nav-columns {
+    display: flex;
+    gap: 5px;
+    align-items: flex-start;
+    width: 100%;
+}
+
+.nav-column {
+    flex: 1;
+    min-width: 0;
+    width: 50%;
+}
+
+.nav-column h4 {
+    margin-top: 10px;
+    font-weight: bold;
+}
+
+.nav-column button {
+    margin-bottom: 8px;
+}
+
+#leftNav .container {
+    width: 100%;
+    padding-left: 10px;
+    padding-right: 10px;
+    box-sizing: border-box;
+}
+
+#neighborhood-form-checkboxes label {
+    display: flex;
+    align-items: flex-start;
+    white-space: normal;
+    /*gap: 5px;*/
+    margin-bottom: 1px;
+    line-height: 1.2;
+}
+
+#neighborhood-form-checkboxes input[type="checkbox"] {
+    flex-shrink: 0;
+    margin: 3px 0 0 0;
 }
 
 .giscus-frame {

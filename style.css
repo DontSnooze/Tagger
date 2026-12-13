@@ -32,7 +32,40 @@ body {
 #map .map-control {
     display: block;
 }
-  
+
+/* Make map popup text easier to read on phones */
+.leaflet-popup-content {
+    font-size: 16px;
+    line-height: 1.5;
+    min-width: 150px;
+}
+
+.leaflet-popup-content-wrapper {
+    border-radius: 8px;
+}
+
+.leaflet-popup-content {
+    margin: 14px 18px;
+}
+
+.neighborhood-label {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: #333;
+    font-size: 13px;
+    font-weight: bold;
+    text-shadow:
+        -1px -1px 2px white,
+         1px -1px 2px white,
+        -1px  1px 2px white,
+         1px  1px 2px white;
+}
+
+.neighborhood-label::before {
+    display: none;
+}
+
 .selector-control {
     font-size: 14px;
     line-height: 30px;
@@ -58,6 +91,20 @@ body {
 
 .consoleHighlighted {
     font-weight: bold;
+}
+
+#left-nav-control {
+    display: block;
+    padding: 8px 12px;
+    background: white;
+    color: black;
+    border: none;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+#left-nav-control:hover {
+    background: #f4f4f4;
 }
 
 input[type='checkbox'] {
