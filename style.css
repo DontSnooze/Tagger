@@ -107,6 +107,10 @@ body {
     background: #f4f4f4;
 }
 
+.tiny_description {
+    font-size: 5px;
+}
+
 .municipal-lot-label {
     background: rgba(255, 255, 255, 0.9);
     border: 1px solid #1565C0;
@@ -118,6 +122,7 @@ body {
     white-space: nowrap;
     text-align: center;
 }
+
 
 input[type='checkbox'] {
     -webkit-appearance:none;
