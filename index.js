@@ -15,9 +15,13 @@ var neighborhoodFeatures = {};
 var showAllMeters = false;
 var showAllResidentSigns = false;
 
-// New filters: checked = show all; unchecked = show only active restrictions.
-var showAllMeters = false;
-var showAllResidentSigns = false;
+var municipalLotsLayer = L.layerGroup();
+var municipalLots = [];
+var shouldShowMunicipalLots = false;
+
+// false = all Boston lots
+// true = lots in selected neighborhoods only
+const FILTER_MUNICIPAL_LOTS_BY_NEIGHBORHOOD = true;
 
 const initialPosition = { lat: 42.3507752636, lng: -71.0748797005 };
 const taggerMapId = "67a3f6d5605a8cd";
@@ -116,6 +120,23 @@ function initMap() {
         showAllResidentSignsCheckbox.addEventListener("change", function() {
             showAllResidentSigns = this.checked;
             refreshResidentParkingSigns();
+        });
+    }
+
+    const municipalLotsCheckbox = document.getElementById(
+        "settings-showMunicipalLots"
+    );
+
+    if (municipalLotsCheckbox) {
+        municipalLotsCheckbox.addEventListener("change", function() {
+            shouldShowMunicipalLots = this.checked;
+
+            if (this.checked) {
+                refreshMunicipalParkingLots();
+                municipalLotsLayer.addTo(map);
+            } else {
+                map.removeLayer(municipalLotsLayer);
+            }
         });
     }
 
@@ -262,6 +283,17 @@ function getSettingsFromQuery() {
     if (showResidentParkingSignsString === "true") {
         shouldShowResidentParkingSigns = true;
         residentParkingSignsCheckbox.checked = true;
+    }
+
+    const municipalLotsCheckbox = document.getElementById(
+        "settings-showMunicipalLots"
+    );
+
+    const showMunicipalLotsString = searchParams.get("showMunicipalLots");
+
+    if (showMunicipalLotsString === "true") {
+        shouldShowMunicipalLots = true;
+        municipalLotsCheckbox.checked = true;
     }
 }
 
@@ -462,6 +494,7 @@ function loadNeighborhoodBoundaries() {
 
                     refreshResidentParkingSigns();
                     refreshParkingMeters();
+                    refreshMunicipalParkingLots();
                 });
 
                 const title = document.createElement("div");
@@ -482,6 +515,7 @@ function loadNeighborhoodBoundaries() {
             }
 
             loadResidentParkingSigns();
+            loadMunicipalParkingLots();
         })
         .catch(error => {
             console.error("Neighborhood boundaries error:", error);
@@ -1087,6 +1121,7 @@ function selectAllNeighborhoods() {
 
     refreshResidentParkingSigns();
     refreshParkingMeters();
+    refreshMunicipalParkingLots();
 }
 
 function deselectAllNeighborhoods() {
@@ -1099,6 +1134,176 @@ function deselectAllNeighborhoods() {
 
     refreshResidentParkingSigns();
     refreshParkingMeters();
+    refreshMunicipalParkingLots();
+}
+
+function municipalPointInRing(point, ring) {
+    const x = point[0];
+    const y = point[1];
+    let inside = false;
+
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const xi = ring[i][0];
+        const yi = ring[i][1];
+        const xj = ring[j][0];
+        const yj = ring[j][1];
+
+        const intersects =
+            ((yi > y) !== (yj > y)) &&
+            (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+
+        if (intersects) inside = !inside;
+    }
+
+    return inside;
+}
+
+function municipalPointInPolygon(point, rings) {
+    if (!rings.length || !municipalPointInRing(point, rings[0])) {
+        return false;
+    }
+
+    // Exclude holes inside the polygon
+    for (let i = 1; i < rings.length; i++) {
+        if (municipalPointInRing(point, rings[i])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+function municipalPointInGeometry(point, geometry) {
+    if (!geometry) return false;
+
+    if (geometry.type === "Polygon") {
+        return municipalPointInPolygon(point, geometry.coordinates);
+    }
+
+    if (geometry.type === "MultiPolygon") {
+        return geometry.coordinates.some(function(polygon) {
+            return municipalPointInPolygon(point, polygon);
+        });
+    }
+
+    return false;
+}
+
+function municipalLotIsInSelectedNeighborhood(feature) {
+    if (!FILTER_MUNICIPAL_LOTS_BY_NEIGHBORHOOD) {
+        return true;
+    }
+
+    const selectedNeighborhoods = getSelectedNeighborhoods();
+
+    if (selectedNeighborhoods.length === 0) {
+        return false;
+    }
+
+    // Use the center of the parking lot's geographic bounds
+    const lotBounds = L.geoJSON(feature).getBounds();
+
+    if (!lotBounds.isValid()) return false;
+
+    const center = lotBounds.getCenter();
+    const point = [center.lng, center.lat];
+
+    return selectedNeighborhoods.some(function(name) {
+        const neighborhood = neighborhoodFeatures[name];
+
+        return neighborhood &&
+            municipalPointInGeometry(point, neighborhood.geometry);
+    });
+}
+
+function loadMunicipalParkingLots() {
+    $.getJSON("boundaries/municipal_parking_lots.geojson", function(data) {
+        municipalLots = data.features || [];
+
+        refreshMunicipalParkingLots();
+
+        if (shouldShowMunicipalLots) {
+            municipalLotsLayer.addTo(map);
+        }
+
+        console.log("Municipal parking lots loaded:", municipalLots.length);
+
+    }).fail(function(error) {
+        console.error("Unable to load municipal parking lots:", error);
+    });
+}
+
+function refreshMunicipalParkingLots() {
+    municipalLotsLayer.clearLayers();
+
+    municipalLots.forEach(function(feature) {
+        if (!municipalLotIsInSelectedNeighborhood(feature)) {
+            return;
+        }
+
+        const properties = feature.properties || {};
+
+        const lotNumber = properties.lotnumber;
+        const street = properties.street;
+        const addressNumber = properties.addressnumber;
+        const neighborhood = properties.neighborhood;
+        const numberOfSpaces = properties.numberofspaces;
+        const evChargingStations = properties.numberofevchargingstations;
+        const locationDescription = properties.locationdescription;
+
+        const lotLayer = L.geoJSON(feature, {
+            style: {
+                color: "#1565C0",
+                weight: 3,
+                opacity: 1,
+                fillColor: "#42A5F5",
+                fillOpacity: 0.18
+            }
+        });
+
+        const popup = document.createElement("div");
+
+        function addPopupLine(label, value) {
+            if (value === null || value === undefined || value === "") {
+                return;
+            }
+
+            const line = document.createElement("div");
+            const bold = document.createElement("strong");
+            bold.textContent = label + ": ";
+            line.appendChild(bold);
+            line.appendChild(document.createTextNode(String(value)));
+            popup.appendChild(line);
+        }
+
+        const heading = document.createElement("strong");
+        heading.textContent = "City Parking Lot";
+        popup.appendChild(heading);
+
+        addPopupLine("Lot Number", lotNumber);
+        addPopupLine("Description", locationDescription);
+        addPopupLine("Address", [addressNumber, street].filter(Boolean).join(" "));
+        addPopupLine("Neighborhood", neighborhood);
+        addPopupLine("Spaces", numberOfSpaces);
+        addPopupLine("EV Charging Stations", evChargingStations);
+
+        lotLayer.bindPopup(popup);
+        lotLayer.addTo(municipalLotsLayer);
+
+        // Show lot number on the map when available
+        if (lotNumber !== null && lotNumber !== undefined && lotNumber !== "") {
+            const center = lotLayer.getBounds().getCenter();
+
+            L.marker(center, {
+                interactive: false,
+                icon: L.divIcon({
+                    className: "municipal-lot-label",
+                    html: String(lotNumber),
+                    iconSize: null
+                })
+            }).addTo(municipalLotsLayer);
+        }
+    });
 }
 
 function setupGetCurrentPosition() {
