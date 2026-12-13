@@ -1248,7 +1248,7 @@ function handleLocationFinishedLoading() {
 }
 
 function loadParkingMetersFromFile() {
-    $.getJSON("meters/parking_meters.geojson", function(meterData) {
+    $.getJSON("meters/Parking_Meters.geojson", function(meterData) {
         parkingMeters = meterData.features;
         handleParkingMetersFinishedLoading();
     }).fail(function(error) {
