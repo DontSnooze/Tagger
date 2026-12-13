@@ -7,6 +7,10 @@ var parkingMeters = []
 var neighborhoodLayers = {};
 var routeLayers = {};
 var meterLayer = L.layerGroup();
+var residentParkingSignsLayer = L.layerGroup();
+var residentParkingSigns = [];
+var shouldShowResidentParkingSigns = false;
+var neighborhoodFeatures = {};
 
 const initialPosition = { lat: 42.3507752636, lng: -71.0748797005 };
 const taggerMapId = "67a3f6d5605a8cd"
@@ -76,12 +80,25 @@ function initMap() {
         }
     });
 
+    const residentParkingSignsCheckbox = document.getElementById(
+        "settings-showResidentParkingSigns"
+    );
+
+    residentParkingSignsCheckbox.addEventListener("change", function() {
+        shouldShowResidentParkingSigns = this.checked;
+
+        if (this.checked) {
+            refreshResidentParkingSigns();
+            residentParkingSignsLayer.addTo(map);
+        } else {
+            map.removeLayer(residentParkingSignsLayer);
+        }
+    });
+
     for (let i in includedLocations) {
         let locations = includedLocations[i];
 
-        const isSelected =
-            !hasLocationFilter ||
-            locationsFromQuery.includes(locations.name);
+        const isSelected = locationsFromQuery.includes(locations.name);
 
         let color = colors[colorIndex];
 
@@ -212,11 +229,7 @@ function setupSideNav() {
         checkboxElement.setAttribute("value", locations.name)
         checkboxElement.setAttribute("name", "locations")
         
-        const hasLocationFilter = new URLSearchParams(window.location.search).has("locationsFilter");
-
-        if (!hasLocationFilter || locationsFromQuery.includes(locations.name)) {
-            checkboxElement.checked = true;
-        }
+        checkboxElement.checked = locationsFromQuery.includes(locations.name);
 
         checkboxElement.addEventListener("change", function() {
             const routeLayer = routeLayers[locations.name];
@@ -296,6 +309,18 @@ function getSettingsFromQuery() {
     if (showAreaString == "true") {
         shouldShowAreaHighlight = true
         shadeAreaSettingsCheckbox.setAttribute("checked", "true")
+    }
+
+    const residentParkingSignsCheckbox = document.getElementById(
+        "settings-showResidentParkingSigns"
+    );
+
+    const showResidentParkingSignsString =
+        searchParams.get("showResidentParkingSigns");
+
+    if (showResidentParkingSignsString === "true") {
+        shouldShowResidentParkingSigns = true;
+        residentParkingSignsCheckbox.checked = true;
     }
 }
 
@@ -483,11 +508,10 @@ function loadNeighborhoodBoundaries() {
                 });
 
                 neighborhoodLayers[name] = neighborhoodLayer;
+                neighborhoodFeatures[name] = feature;
 
                 // Show only selected neighborhoods
-                const isSelected =
-                    !hasNeighborhoodFilter ||
-                    neighborhoodsFromQuery.includes(name);
+                const isSelected = neighborhoodsFromQuery.includes(name);
 
                 if (isSelected) {
                     neighborhoodLayer.addTo(map);
@@ -512,6 +536,8 @@ function loadNeighborhoodBoundaries() {
                     } else {
                         map.removeLayer(neighborhoodLayers[name]);
                     }
+
+                    refreshResidentParkingSigns();
                 });
 
                 const title = document.createElement("div");
@@ -525,11 +551,369 @@ function loadNeighborhoodBoundaries() {
 
                 addLineBreak(container);
             });
+
+            loadResidentParkingSigns();
         })
         .catch(error => {
             console.error("Neighborhood boundaries error:", error);
         });
 }
+
+async function loadResidentParkingSigns() {
+    const baseUrl =
+        "https://gisportal.boston.gov/arcgis/rest/services/BTD/Cartegraph_BTD_readonly/FeatureServer/26/query";
+
+    const pageSize = 2000;
+    let offset = 0;
+    let allSigns = [];
+
+    try {
+        while (true) {
+            const params = new URLSearchParams({
+                where: "mutcdcode LIKE 'PB-%'",
+                outFields: "objectid,mutcdcode,variabletext,locationdescription,notes,street,addressnumber",
+                returnGeometry: "true",
+                outSR: "4326",
+                f: "geojson",
+                resultOffset: offset,
+                resultRecordCount: pageSize
+            });
+
+            const response = await fetch(
+                baseUrl + "?" + params.toString()
+            );
+
+            if (!response.ok) {
+                throw new Error("Resident parking signs request failed");
+            }
+
+            const data = await response.json();
+
+            const features = data.features || [];
+
+            allSigns.push(...features);
+
+            console.log(
+                "Loaded resident parking signs:",
+                allSigns.length
+            );
+
+            if (features.length < pageSize) {
+                break;
+            }
+
+            offset += pageSize;
+        }
+
+        residentParkingSigns = allSigns;
+
+        console.log(
+            "Total resident parking signs loaded:",
+            residentParkingSigns.length
+        );
+
+        refreshResidentParkingSigns();
+
+    } catch (error) {
+        console.error("Resident parking signs error:", error);
+    }
+}
+
+function pointInRing(lng, lat, ring) {
+    let inside = false;
+
+    for (
+        let i = 0, j = ring.length - 1;
+        i < ring.length;
+        j = i++
+    ) {
+        const xi = ring[i][0];
+        const yi = ring[i][1];
+
+        const xj = ring[j][0];
+        const yj = ring[j][1];
+
+        const intersect =
+            ((yi > lat) !== (yj > lat)) &&
+            (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi);
+
+        if (intersect) {
+            inside = !inside;
+        }
+    }
+
+    return inside;
+}
+
+function pointInPolygon(lng, lat, polygon) {
+    if (!polygon || polygon.length === 0) {
+        return false;
+    }
+
+    // Must be inside the outer ring
+    if (!pointInRing(lng, lat, polygon[0])) {
+        return false;
+    }
+
+    // Must not be inside any holes
+    for (let i = 1; i < polygon.length; i++) {
+        if (pointInRing(lng, lat, polygon[i])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+function pointInNeighborhood(lng, lat, geometry) {
+    if (!geometry) {
+        return false;
+    }
+
+    if (geometry.type === "Polygon") {
+        return pointInPolygon(
+            lng,
+            lat,
+            geometry.coordinates
+        );
+    }
+
+    if (geometry.type === "MultiPolygon") {
+        return geometry.coordinates.some(polygon =>
+            pointInPolygon(lng, lat, polygon)
+        );
+    }
+
+    return false;
+}
+
+function getSelectedNeighborhoods() {
+    return Array.from(
+        document.querySelectorAll(
+            "#neighborhood-form-checkboxes input[type=checkbox]:checked"
+        )
+    ).map(checkbox => checkbox.value);
+}
+
+function refreshResidentParkingSigns() {
+    residentParkingSignsLayer.clearLayers();
+
+    const selectedNeighborhoods = getSelectedNeighborhoods();
+
+    if (selectedNeighborhoods.length === 0) {
+        return;
+    }
+
+    residentParkingSigns.forEach(sign => {
+        if (!sign.geometry) {
+            return;
+        }
+
+        const coords = sign.geometry.coordinates;
+
+        const lng = coords[0];
+        const lat = coords[1];
+
+        let neighborhoodName = null;
+
+        for (const name of selectedNeighborhoods) {
+            const feature = neighborhoodFeatures[name];
+
+            if (
+                feature &&
+                pointInNeighborhood(lng, lat, feature.geometry)
+            ) {
+                neighborhoodName = name;
+                break;
+            }
+        }
+
+        if (!neighborhoodName) {
+            return;
+        }
+
+        const properties = sign.properties;
+
+        const parkingStatus = getResidentParkingStatus(
+            properties.mutcdcode
+        );
+
+        const marker = L.circleMarker([lat, lng], {
+            radius: 6,
+            color: "#222",
+            weight: 1,
+            fillColor: parkingStatus.color,
+            fillOpacity: 0.95
+        });
+
+        // Build popup safely using textContent
+        const popup = document.createElement("div");
+
+        const title = document.createElement("strong");
+        title.textContent = "Resident Parking Sign";
+        popup.appendChild(title);
+
+        const details = [
+            ["Sign Code", properties.mutcdcode],
+            ["Restriction / Hours", getResidentParkingHours(properties.mutcdcode)],
+            ["Location", properties.locationdescription],
+            ["Neighborhood", neighborhoodName],
+            ["Street", properties.street],
+            ["Address Number", properties.addressnumber],
+            ["Notes", properties.notes],
+            ["Current Status", parkingStatus.status]
+        ];
+
+        details.forEach(([label, value]) => {
+            if (value !== null && value !== undefined && value !== "") {
+                const line = document.createElement("div");
+                line.textContent = label + ": " + value;
+                popup.appendChild(line);
+            }
+        });
+
+        marker.bindPopup(popup);
+        marker.addTo(residentParkingSignsLayer);
+    });
+
+    console.log(
+        "Resident parking signs currently displayed:",
+        residentParkingSignsLayer.getLayers().length
+    );
+}
+
+function getResidentParkingHours(signCode) {
+    const code = (signCode || "").toUpperCase();
+    const suffix = code.match(/^PB-\d+([A-Z])?$/)?.[1] || "";
+
+    
+    const restrictions = {
+        "": "Permit Parking Only - All day and night",
+        "B": "6 PM - 8 AM",
+        "C": "2-hour limit, 8 AM - 6 PM, Monday-Friday (except resident permits)",
+        "D": "12:01 AM - 8 AM, Monday-Friday",
+        "E": "8 AM - 6 PM, Monday-Friday",
+        "F": "8 AM - 8 PM, Monday-Friday",
+        "G": "6 PM - 10 AM, Monday-Friday",
+        "H": "2-hour limit, 6 PM - 10 AM, Monday-Friday (except resident permits)",
+        "I": "2-hour limit, 6 PM - 10 AM, Sunday-Friday (except resident permits)",
+        "J": "2-hour limit, 10 AM - 2 PM, Monday-Friday (except resident permits)",
+        "K": "10 AM - 2 PM, Monday-Friday",
+        "M": "6 PM - 10 AM, Sunday-Friday",
+        "N": "10 AM - 6 PM, Monday-Friday",
+        "O": "2-hour limit, 10 AM - 6 PM, Monday-Friday (except resident permits)"
+    };
+
+
+    if (code.startsWith("PBS-")) {
+        return "Special Resident Permit Parking - Check posted sign";
+    }
+
+    return restrictions[suffix] || "Restriction not identified - Check posted sign";
+}
+
+
+function getBostonTime() {
+    const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/New_York",
+        weekday: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23"
+    }).formatToParts(new Date());
+
+    const get = type => parts.find(p => p.type === type).value;
+
+    return {
+        day: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+            .indexOf(get("weekday")),
+        minutes: Number(get("hour")) * 60 + Number(get("minute"))
+    };
+}
+
+function getResidentParkingStatus(signCode) {
+    const code = (signCode || "").toUpperCase();
+    const suffix = code.match(/^PB-\d+([A-Z])?$/)?.[1] || "";
+
+    // No time restriction: active all day
+    if (suffix === "") {
+        return {
+            color: "#28A745",
+            status: "Active all day"
+        };
+    }
+
+    // Start time, end time, and days when restriction begins
+    const schedules = {
+        B:  { start: 18 * 60, end: 8 * 60, days: [0,1,2,3,4,5,6] },
+        D:  { start: 1, end: 8 * 60, days: [1,2,3,4,5] },
+        E:  { start: 8 * 60, end: 18 * 60, days: [1,2,3,4,5] },
+        F:  { start: 8 * 60, end: 20 * 60, days: [1,2,3,4,5] },
+        G:  { start: 18 * 60, end: 10 * 60, days: [1,2,3,4,5] },
+        K:  { start: 10 * 60, end: 14 * 60, days: [1,2,3,4,5] },
+        M:  { start: 18 * 60, end: 10 * 60, days: [0,1,2,3,4,5] },
+        N:  { start: 10 * 60, end: 18 * 60, days: [1,2,3,4,5] }
+    };
+
+    // Check whether this is a 2-hour restriction sign
+    const isTwoHourSign = ["C", "H", "I", "J", "O"].includes(suffix);
+
+    if (code.startsWith("PBS-") || !schedules[suffix]) {
+        return {
+            color: "#888888",
+            status: "Schedule unknown"
+        };
+    }
+
+    const schedule = schedules[suffix];
+    const now = getBostonTime();
+
+    let active = false;
+
+    if (schedule.start < schedule.end) {
+        // Same-day schedule
+        active =
+            schedule.days.includes(now.day) &&
+            now.minutes >= schedule.start &&
+            now.minutes < schedule.end;
+    } else {
+        // Overnight schedule
+        const previousDay = (now.day + 6) % 7;
+
+        active =
+            (schedule.days.includes(now.day) &&
+                now.minutes >= schedule.start) ||
+            (schedule.days.includes(previousDay) &&
+                now.minutes < schedule.end);
+    }
+
+    if (active && isTwoHourSign) {
+        return {
+            color: "#FFD700",
+            status: "2-hour limit - Except Resident Permit"
+        };
+    }
+
+    if (!active && isTwoHourSign) {
+        return {
+            color: "#DC3545",
+            status: "2-hour limit - Except Resident Permit (Not currently active)"
+        };
+    }
+
+    if (active) {
+        return {
+            color: "#FF8C00",
+            status: "Restriction currently active"
+        };
+    }
+
+    return {
+        color: "#DC3545",
+        status: "No restriction at current day and time"
+    };
+}
+
 
 function selectAllNeighborhoods() {
     document.querySelectorAll(
@@ -538,6 +922,8 @@ function selectAllNeighborhoods() {
         checkbox.checked = true;
         map.addLayer(neighborhoodLayers[checkbox.value]);
     });
+
+    refreshResidentParkingSigns();
 }
 
 function deselectAllNeighborhoods() {
@@ -547,6 +933,8 @@ function deselectAllNeighborhoods() {
         checkbox.checked = false;
         map.removeLayer(neighborhoodLayers[checkbox.value]);
     });
+
+    refreshResidentParkingSigns();
 }
 
 function setupGetCurrentPosition() {
