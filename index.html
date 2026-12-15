@@ -198,6 +198,43 @@
         <div id="location-search-message"></div>
     </div>
 
+
+    <div id="directions-panel">
+        
+        <div class="directions-header">
+            <strong id="directions-title">Directions</strong>
+            <div>
+                <button type="button" onclick="resetDirectionsOrder()">Reset order</button>
+                <button type="button" onclick="closeDirections()">Close</button>
+            </div>
+        </div>
+
+        <div class="directions-route-action">
+            <button
+                type="button"
+                id="display-directions-button"
+                onclick="drawAllDirectionRoutes()">
+                Display Routes
+            </button>
+        </div>
+
+        <div class="directions-options">
+            <label for="directions-mode">Travel mode:</label>
+
+            <select id="directions-mode">
+                <option value="local">Driving - Local streets</option>
+                <option value="highways">Driving - Include highways</option>
+                <option value="walking">Walking</option>
+            </select>
+        </div>
+        <!-- temporary -->
+        <button type="button" onclick="drawAllDirectionRoutes()">
+            Draw all routes
+        </button>
+
+        <div id="directions-list"></div>
+    </div>
+
     <div id="map">Loading...</div>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>

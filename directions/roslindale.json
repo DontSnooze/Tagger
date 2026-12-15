@@ -1,0 +1,150 @@
+{
+  "name": "Name1",
+  "neighborhood": "Roslindale",
+  "route": [
+    {
+      "title": "Murray Hill Rd, Washington St to Florence St",
+      "street": "Murray Hill Rd",
+      "fromStreet": "Washington St",
+      "toStreet": "Florence St",
+      "coords": [
+        {
+          "lat": 42.2876357,
+          "lng": -71.12686839999999
+        },
+        {
+          "lat": 42.2862373,
+          "lng": -71.1245016
+        }
+      ]
+    },
+    {
+      "title": "Bexley Rd, Washington St to Florence St",
+      "street": "Bexley Rd",
+      "fromStreet": "Washington St",
+      "toStreet": "Florence St",
+      "coords": [
+        {
+          "lat": 42.2881568,
+          "lng": -71.1263257
+        },
+        {
+          "lat": 42.286725,
+          "lng": -71.12389929999999
+        }
+      ]
+    },
+    {
+      "title": "Lee Hill Rd, 683 South St to Dead End",
+      "street": "Lee Hill Rd",
+      "fromStreet": "683 South St",
+      "toStreet": "Dead End",
+      "coords": [
+        {
+          "lat": 42.2869456,
+          "lng": -71.1288904
+        },
+        {
+          "lat": 42.2887456,
+          "lng": -71.1263993
+        }
+      ]
+    },
+    {
+      "title": "Basile St, Washington St to Lindall St",
+      "street": "Basile St",
+      "fromStreet": "Washington St",
+      "toStreet": "Lindall St",
+      "coords": [
+        {
+          "lat": 42.2871344,
+          "lng": -71.1274492
+        },
+        {
+          "lat": 42.2862002,
+          "lng": -71.1258888
+        }
+      ]
+    },
+    {
+      "title": "Lindall St, Washington St to Cummins Hwy",
+      "street": "Lindall St",
+      "fromStreet": "Washington St",
+      "toStreet": "Cummins Hwy",
+      "coords": [
+        {
+          "lat": 42.1815846,
+          "lng": -71.2033623
+        },
+        {
+          "lat": 42.2855196,
+          "lng": -71.1266563
+        }
+      ]
+    },
+    {
+      "title": "Florence St, Cummins Hwy to Railroad",
+      "street": "Florence St",
+      "fromStreet": "Cummins Hwy",
+      "toStreet": "Railroad",
+      "coords": [
+        {
+          "lat": 42.2851716,
+          "lng": -71.12610099999999
+        },
+        {
+          "lat": 42.2862995,
+          "lng": -71.1244284
+        }
+      ]
+    },
+    {
+      "title": "Brookdale St, Florence St to Sycamore St",
+      "street": "Brookdale St",
+      "fromStreet": "Florence St",
+      "toStreet": "Sycamore St",
+      "coords": [
+        {
+          "lat": 42.2869934,
+          "lng": -71.12110179999999
+        },
+        {
+          "lat": 42.2860286,
+          "lng": -71.1233219
+        }
+      ]
+    },
+    {
+      "title": "Firth Rd, Washington St to Florence St",
+      "street": "Firth Rd",
+      "fromStreet": "Washington St",
+      "toStreet": "Florence St",
+      "coords": [
+        {
+          "lat": 42.2886338,
+          "lng": -71.1258218
+        },
+        {
+          "lat": 42.2871687,
+          "lng": -71.1233616
+        }
+      ]
+    },
+    {
+      "title": "Taft Hill Rd, 725 South Street to Dead End",
+      "street": "Taft Hill Rd",
+      "fromStreet": "725 South Street",
+      "toStreet": "Dead End",
+      "coords": [
+        {
+          "lat": 42.2871169,
+          "lng": -71.1283567
+        },
+        {
+          "lat": 42.287566,
+          "lng": -71.128193
+        }
+      ]
+    }
+  ]
+}
