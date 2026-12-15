@@ -2736,6 +2736,7 @@ function setupGetCurrentPosition() {
     locationControl.addTo(map);
 
     locationButton.addEventListener("click", () => {
+        event.stopPropagation();
         if (current_lat && current_lng) {
             const pos = [current_lat, current_lng];
             map.panTo(pos);
