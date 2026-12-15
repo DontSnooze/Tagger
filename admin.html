@@ -1,0 +1,1158 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Tagger Map - Admin Data Downloads</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f5f7;
+            margin: 0;
+            padding: 30px 15px;
+            color: #333;
+        }
+
+        .container {
+            max-width: 650px;
+            margin: auto;
+            background: white;
+            padding: 25px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+        }
+
+        h1 {
+            margin-top: 0;
+        }
+
+        .data-item {
+            padding: 16px 0;
+            border-bottom: 1px solid #ddd;
+        }
+
+        .data-item:last-child {
+            border-bottom: none;
+        }
+
+        .data-item h3 {
+            margin: 0 0 6px;
+        }
+
+        .data-item p {
+            color: #666;
+            font-size: 14px;
+            margin: 0 0 12px;
+        }
+
+        .download-link {
+            display: inline-block;
+            background: #1976d2;
+            color: white;
+            padding: 9px 14px;
+            border-radius: 4px;
+            text-decoration: none;
+            font-size: 14px;
+        }
+
+        .download-link:hover {
+            background: #125ca1;
+        }
+
+        .instructions {
+            background: #fff8e1;
+            border-left: 4px solid #f9a825;
+            padding: 12px;
+            font-size: 14px;
+            line-height: 1.5;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>Tagger Map Admin</h1>
+
+    <p>Download fresh copies of the Boston GIS datasets used by Tagger Map.</p>
+
+    <div class="data-item">
+        <h3>Resident Parking Signs</h3>
+        <p>Boston resident parking sign inventory, including sign codes, locations and descriptions.</p>
+
+        <a class="download-link" href="https://gisportal.boston.gov/arcgis/rest/services/BTD/Cartegraph_BTD_readonly/FeatureServer/26/query?where=mutcdcode%20LIKE%20%27PB-%25%27&amp;outFields=*&amp;returnGeometry=true&amp;outSR=4326&amp;f=geojson" target="_blank">
+            Download Resident Parking Signs
+        </a>
+
+        <hr>
+
+        <details style="margin-top: 20px;">
+
+            <summary style="
+                cursor: pointer;
+                font-weight: bold;
+                font-size: 18px;
+                padding: 10px;
+                background: #f1f1f1;
+                border: 1px solid #ccc;
+                border-radius: 5px;
+            ">
+                Download All Resident Parking Signs
+            </summary>
+
+            <div style="padding: 15px; border: 1px solid #ccc; border-top: none;">
+
+                <p>
+                    The regular download link may only return the first 2,000 signs.
+                    Follow these steps to download the complete dataset:
+                </p>
+
+                <ol>
+                    <li>
+                        Open the
+                        <a href="https://gisportal.boston.gov/arcgis/rest/services/BTD/Cartegraph_BTD_readonly/FeatureServer/26"
+                           target="_blank">
+                            Boston Resident Parking Signs data service
+                        </a>
+                        in a new tab.
+                    </li>
+                    <li>Open your browser's Developer Console (on Mac, press Option + Command + J in Chrome).</li>
+                    <li>Copy the entire script below and paste it into the Console.</li>
+                    <li>Press Enter and wait for the download to finish.</li>
+                    <li>Save the downloaded file as <strong>resident_parking_signs.geojson</strong> in your website's <strong>boundaries</strong> folder.</li>
+                </ol>
+
+                <textarea id="resident-download-script" readonly rows="18"
+                style="width:100%; font-family:monospace; font-size:12px;">
+                (async function () {
+                    const pageSize = 2000;
+                    let offset = 0;
+                    let allFeatures = [];
+
+                    const baseUrl =
+                        "https://gisportal.boston.gov/arcgis/rest/services/BTD/Cartegraph_BTD_readonly/FeatureServer/26/query";
+
+                    console.log("Starting resident parking sign download...");
+
+                    while (true) {
+                        const params = new URLSearchParams({
+                            where: "mutcdcode LIKE 'PB-%'",
+                            outFields: "objectid,mutcdcode,variabletext,locationdescription,notes,street,addressnumber",
+                            returnGeometry: "true",
+                            outSR: "4326",
+                            f: "geojson",
+                            resultOffset: String(offset),
+                            resultRecordCount: String(pageSize),
+                            orderByFields: "objectid ASC"
+                        });
+
+                        const response = await fetch(baseUrl + "?" + params.toString());
+
+                        if (!response.ok) {
+                            throw new Error("Download failed: HTTP " + response.status);
+                        }
+
+                        const data = await response.json();
+
+                        if (data.error) {
+                            throw new Error(data.error.message || "ArcGIS query failed");
+                        }
+
+                        const features = data.features || [];
+
+                        allFeatures = allFeatures.concat(features);
+
+                        console.log(
+                            "Downloaded " + allFeatures.length + " signs so far..."
+                        );
+
+                        if (features.length < pageSize) {
+                            break;
+                        }
+
+                        offset += pageSize;
+                    }
+
+                    const geojson = {
+                        type: "FeatureCollection",
+                        features: allFeatures
+                    };
+
+                    const blob = new Blob(
+                        [JSON.stringify(geojson)],
+                        { type: "application/geo+json" }
+                    );
+
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement("a");
+
+                    link.href = url;
+                    link.download = "resident_parking_signs.geojson";
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+
+                    URL.revokeObjectURL(url);
+
+                    console.log(
+                        "COMPLETE! Downloaded " + allFeatures.length + " resident parking signs."
+                    );
+                })();
+                </textarea>
+
+                <p>
+                    <button type="button" onclick="(function(){
+                        const box = document.getElementById('resident-download-script');
+                        box.select();
+                        navigator.clipboard.writeText(box.value).then(
+                            () => alert('Script copied! Paste it into the browser console.'),
+                            () => alert('Please select the script and copy it manually.')
+                        );
+                    })();">
+                        Copy Download Script
+                    </button>
+                </p>
+
+                <p><strong>Important:</strong> Run the script from the Developer Console on the Boston GIS service tab you opened in step 1. This keeps the request on the same website and helps avoid cross-origin restrictions.</p>
+
+                <hr>
+            </div>
+
+        </details>
+
+    </div>
+
+    <div class="data-item">
+        <h3>Parking Meters</h3>
+        <p>Boston parking meter locations and payment policy information.</p>
+
+        <a class="download-link" href="https://gisportal.boston.gov/arcgis/rest/services/BTD/Cartegraph_BTD_readonly/FeatureServer/15/query?where=1%3D1&amp;outFields=*&amp;returnGeometry=true&amp;outSR=4326&amp;f=geojson" target="_blank">
+            Download Physical Parking Meters
+        </a>
+
+
+        <details style="margin-top: 15px;">
+
+            <summary style="
+                cursor: pointer;
+                font-weight: bold;
+                font-size: 18px;
+                padding: 10px;
+                background: #f1f1f1;
+                border: 1px solid #ccc;
+                border-radius: 5px;
+            ">
+                Download All Parking Payment Policies
+            </summary>
+
+            <div style="padding: 15px; border: 1px solid #ccc;">
+
+                <p>
+                    The meter dataset may contain more than 2,000 records.
+                    This dataset contains payment policies, paid parking hours,
+                    no-parking hours, Passport Zones and PM Zones.
+                    Follow these steps to download the complete dataset:
+                </p>
+
+                <ol>
+                    <li>
+                        Open the
+                        <a href="https://gis.boston.gov/arcgis/rest/services/Infrastructure/OpenData/MapServer/9/query?where=1%3D1&amp;outFields=*&amp;returnGeometry=true&amp;outSR=4326&amp;f=geojson"
+                           target="_blank">
+                            Boston Parking Meters data service
+                        </a>
+                        in a new tab.
+                    </li>
+                    <li>Open the browser Developer Console (Mac Chrome: Option + Command + J).</li>
+                    <li>Copy the entire script below and paste it into the Console.</li>
+                    <li>Press Enter and wait for the download to finish.</li>
+                    <li>
+                        Save the downloaded file as
+                        <strong>Parking_Meters.geojson</strong> in your website's
+                        <strong>meters</strong> folder.
+                    </li>
+                </ol>
+
+                <textarea id="meter-download-script" readonly rows="18"
+                style="width:100%; font-family:monospace; font-size:12px;">
+                    (async function () {
+                        const pageSize = 2000;
+                        let offset = 0;
+                        let allFeatures = [];
+
+                        const baseUrl =
+                            "https://gis.boston.gov/arcgis/rest/services/Infrastructure/OpenData/MapServer/9/query";
+
+                        console.log("Starting complete parking meter download...");
+
+                        while (true) {
+                            const params = new URLSearchParams({
+                                where: "1=1",
+                                outFields: "*",
+                                returnGeometry: "true",
+                                outSR: "4326",
+                                f: "geojson",
+                                resultOffset: String(offset),
+                                resultRecordCount: String(pageSize),
+                                orderByFields: "objectid ASC"
+                            });
+
+                            const response = await fetch(baseUrl + "?" + params.toString());
+
+                            if (!response.ok) {
+                                throw new Error("Download failed: HTTP " + response.status);
+                            }
+
+                            const data = await response.json();
+
+                            if (data.error) {
+                                throw new Error(data.error.message || "ArcGIS query failed");
+                            }
+
+                            const features = data.features || [];
+
+                            if (features.length === 0) {
+                                break;
+                            }
+
+                            // Convert property names to uppercase to match
+                            // the format used by the existing Tagger Map code.
+                            features.forEach(feature => {
+                                const properties = feature.properties || {};
+                                const converted = {};
+
+                                Object.keys(properties).forEach(key => {
+                                    converted[key.toUpperCase()] = properties[key];
+                                });
+
+                                feature.properties = converted;
+                            });
+
+                            allFeatures = allFeatures.concat(features);
+
+                            console.log(
+                                "Downloaded " + allFeatures.length + " meters..."
+                            );
+
+                            if (features.length < pageSize) {
+                                break;
+                            }
+
+                            offset += pageSize;
+                        }
+
+                        // Verify that the important payment fields exist.
+                        if (
+                            allFeatures.length > 0 &&
+                            !Object.prototype.hasOwnProperty.call(
+                                allFeatures[0].properties, "PAY_POLICY"
+                            )
+                        ) {
+                            throw new Error("PAY_POLICY is missing. File was not downloaded.");
+                        }
+
+                        const geojson = {
+                            type: "FeatureCollection",
+                            features: allFeatures
+                        };
+
+                        const blob = new Blob(
+                            [JSON.stringify(geojson)],
+                            { type: "application/geo+json" }
+                        );
+
+                        const url = URL.createObjectURL(blob);
+                        const link = document.createElement("a");
+
+                        link.href = url;
+                        link.download = "Parking_Meters.geojson";
+                        document.body.appendChild(link);
+                        link.click();
+                        link.remove();
+
+                        setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+                        console.log("COMPLETE!");
+                        console.log("Total meters: " + allFeatures.length);
+                        console.log("PAY_POLICY field: included");
+                        console.log("PARK_NO_PAY field: included");
+                    })();
+                </textarea>
+
+                <p>
+                    <button type="button" onclick="(function(){
+                        const box = document.getElementById('meter-download-script');
+                        box.select();
+                        navigator.clipboard.writeText(box.value).then(
+                            () => alert('Script copied! Paste it into the browser console.'),
+                            () => alert('Please select the script and copy it manually.')
+                        );
+                    })();">
+                        Copy Download Script
+                    </button>
+                </p>
+
+                <p>
+                    <strong>Important:</strong> Run the script from the Developer
+                    Console on the Boston GIS service tab opened above.
+                </p>
+
+            </div>
+
+        </details>
+
+
+        <details style="margin-top: 15px;">
+
+            <summary style="
+                cursor: pointer;
+                font-weight: bold;
+                font-size: 18px;
+                padding: 10px;
+                background: #f1f1f1;
+                border: 1px solid #ccc;
+                border-radius: 5px;
+            ">
+                Download All Physical Parking Meters
+            </summary>
+
+            <div style="padding: 15px; border: 1px solid #ccc; border-top: none;">
+
+                <p>
+                    This dataset contains the physical parking meter inventory,
+                    including meter numbers, asset statuses and geographic locations.
+                    The regular download may return only the first 2,000 records.
+                    Follow these steps to download the complete dataset:
+                </p>
+
+                <ol>
+                    <li>
+                        Open the
+                        <a href="https://gisportal.boston.gov/arcgis/rest/services/BTD/Cartegraph_BTD_readonly/FeatureServer/15"
+                           target="_blank">
+                            Boston Physical Parking Meters data service
+                        </a>
+                        in a new tab.
+                    </li>
+                    <li>Open the browser Developer Console (Mac Chrome: Option + Command + J).</li>
+                    <li>Copy the entire script below and paste it into the Console.</li>
+                    <li>Press Enter and wait for the download to finish.</li>
+                    <li>
+                        Save the downloaded file as
+                        <strong>Physical_Parking_Meters.geojson</strong>
+                        in your website's <strong>meters</strong> folder.
+                    </li>
+                </ol>
+
+                <textarea id="physical-meter-download-script" readonly rows="22"
+                    style="width:100%; font-family:monospace; font-size:12px; white-space:pre;">
+                    (async function () {
+                        const pageSize = 2000;
+                        let offset = 0;
+                        let allFeatures = [];
+
+                        const baseUrl =
+                            "https://gisportal.boston.gov/arcgis/rest/services/BTD/Cartegraph_BTD_readonly/FeatureServer/15/query";
+
+                        console.log("Starting complete physical parking meter download...");
+
+                        while (true) {
+                            const params = new URLSearchParams({
+                                where: "1=1",
+                                outFields: "*",
+                                returnGeometry: "true",
+                                outSR: "4326",
+                                f: "geojson",
+                                resultOffset: String(offset),
+                                resultRecordCount: String(pageSize),
+                                orderByFields: "OBJECTID ASC"
+                            });
+
+                            const response = await fetch(baseUrl + "?" + params.toString());
+
+                            if (!response.ok) {
+                                throw new Error("Download failed: HTTP " + response.status);
+                            }
+
+                            const data = await response.json();
+
+                            if (data.error) {
+                                throw new Error(data.error.message || "ArcGIS query failed");
+                            }
+
+                            const features = data.features || [];
+
+                            if (features.length === 0) {
+                                break;
+                            }
+
+                            allFeatures = allFeatures.concat(features);
+
+                            console.log(
+                                "Downloaded " + allFeatures.length +
+                                " physical meters so far..."
+                            );
+
+                            if (features.length < pageSize) {
+                                break;
+                            }
+
+                            offset += pageSize;
+                        }
+
+                        if (allFeatures.length === 0) {
+                            throw new Error("No physical parking meters were downloaded.");
+                        }
+
+                        // Verify that the expected fields are present.
+                        const firstProperties = allFeatures[0].properties || {};
+                        const fieldNames = Object.keys(firstProperties).map(
+                            key => key.toLowerCase()
+                        );
+
+                        if (
+                            !fieldNames.includes("meter_number") ||
+                            !fieldNames.includes("asset_status")
+                        ) {
+                            throw new Error(
+                                "Expected meter_number or asset_status field is missing."
+                            );
+                        }
+
+                        const geojson = {
+                            type: "FeatureCollection",
+                            features: allFeatures
+                        };
+
+                        const blob = new Blob(
+                            [JSON.stringify(geojson)],
+                            { type: "application/geo+json" }
+                        );
+
+                        const url = URL.createObjectURL(blob);
+                        const link = document.createElement("a");
+
+                        link.href = url;
+                        link.download = "Physical_Parking_Meters.geojson";
+                        document.body.appendChild(link);
+                        link.click();
+                        link.remove();
+
+                        setTimeout(() => URL.revokeObjectURL(url), 2000);
+
+                        console.log("COMPLETE!");
+                        console.log("Total physical meter records: " + allFeatures.length);
+                        console.log("Meter number field: included");
+                        console.log("Asset status field: included");
+                    })();
+                </textarea>
+
+                <p>
+                    <button type="button" onclick="(function(){
+                        const box = document.getElementById('physical-meter-download-script');
+                        box.select();
+                        navigator.clipboard.writeText(box.value).then(
+                            () => alert('Script copied! Paste it into the browser console.'),
+                            () => alert('Please select the script and copy it manually.')
+                        );
+                    })();">
+                        Copy Download Script
+                    </button>
+                </p>
+
+                <p>
+                    <strong>Important:</strong> Run the script from the Developer
+                    Console on the Boston GIS service tab opened in Step 1.
+                    The script downloads the records in pages of 2,000 until
+                    the entire dataset has been retrieved.
+                </p>
+
+            </div>
+
+        </details>
+
+
+        <details style="margin-top: 15px;">
+
+            <summary style="
+                cursor: pointer;
+                font-weight: bold;
+                font-size: 18px;
+                padding: 10px;
+                background: #e8f5e9;
+                border: 1px solid #ccc;
+                border-radius: 5px;
+            ">
+                Merge Physical Meters with Payment Policies
+            </summary>
+
+            <div style="padding: 15px; border: 1px solid #ccc; border-top: none;">
+
+                <p>
+                    This process combines the physical parking meter inventory
+                    with the payment-policy dataset. The result contains one
+                    record per existing physical meter, with its payment rules
+                    and zone information attached.
+                </p>
+
+                <h4>Step 1 – Download the two source datasets</h4>
+
+                <ol>
+                    <li>
+                        Download the complete physical meter dataset using
+                        <strong>Section 2 – Download All Physical Parking Meters</strong>.
+                        The downloaded file should be named
+                        <strong>Physical_Parking_Meters.geojson</strong>.
+                    </li>
+                    <li>
+                        Download the complete payment-policy dataset using
+                        <strong>Section 1 – Download All Parking Payment Policies</strong>.
+                        The downloaded file should be named
+                        <strong>Parking_Meters.geojson</strong>.
+                    </li>
+                    <li>
+                        Keep both files somewhere you can find them.
+                        You will select them together when running the merge script.
+                    </li>
+                </ol>
+
+                <h4>Step 2 – Open the browser console</h4>
+
+                <ol>
+                    <li>Open this Admin page in Chrome.</li>
+                    <li>Open Developer Console with Option + Command + J on Mac.</li>
+                    <li>Copy the entire script below and paste it into the Console.</li>
+                </ol>
+
+                <h4>Step 3 – Run the merge</h4>
+
+                <ol>
+                    <li>Press Enter to run the script.</li>
+                    <li>
+                        Select Physical_Parking_Meters.geojson and Parking_Meters.geojson.
+                        The script identifies each file automatically.
+                    </li>
+                    <li>
+                        Wait for the matching process to finish. It will show
+                        a summary of successful matches and records needing review.
+                    </li>
+                    <li>
+                        The merged file will download automatically.
+                    </li>
+                    <li>
+                        Save it as
+                        <strong>Parking_Meters_Merged.geojson</strong>
+                        in your website's <strong>meters</strong> folder,
+                        replacing the previous merged file.
+                    </li>
+                </ol>
+
+                <textarea id="meter-merge-script" readonly rows="34"
+                    style="width:100%; font-family:monospace; font-size:12px; white-space:pre;">
+
+                    (async function () {
+                        const MAX_DISTANCE_M = 15;
+                        const AMBIGUITY_MARGIN_M = 2;
+                        const REVIEW_DISTANCE_M = 8;
+
+                        function getProp(properties, name) {
+                            const key = Object.keys(properties || {}).find(
+                                k => k.toLowerCase() === name.toLowerCase()
+                            );
+                            return key === undefined ? null : properties[key];
+                        }
+
+                        function hasField(features, field) {
+                            return features.some(feature =>
+                                getProp(feature.properties, field) !== null
+                            );
+                        }
+
+                        function distanceMeters(a, b) {
+                            const R = 6371000;
+                            const toRad = value => value * Math.PI / 180;
+
+                            const lat1 = a[1];
+                            const lat2 = b[1];
+                            const dLat = toRad(lat2 - lat1);
+                            const dLng = toRad(b[0] - a[0]);
+
+                            const h =
+                                Math.sin(dLat / 2) ** 2 +
+                                Math.cos(toRad(lat1)) *
+                                Math.cos(toRad(lat2)) *
+                                Math.sin(dLng / 2) ** 2;
+
+                            return 2 * R * Math.asin(Math.sqrt(h));
+                        }
+
+                        function clean(value) {
+                            return value === null || value === undefined
+                                ? ""
+                                : String(value).trim();
+                        }
+
+                        function paymentSignature(feature) {
+                            const p = feature.properties || {};
+
+                            return JSON.stringify([
+                                clean(getProp(p, "PAY_POLICY")),
+                                clean(getProp(p, "PARK_NO_PAY"))
+                            ]);
+                        }
+
+                        function uniqueValues(values) {
+                            return [...new Set(values.map(clean).filter(Boolean))];
+                        }
+
+                        function downloadGeoJSON(data, filename) {
+                            const blob = new Blob(
+                                [JSON.stringify(data)],
+                                { type: "application/geo+json" }
+                            );
+
+                            const url = URL.createObjectURL(blob);
+                            const link = document.createElement("a");
+
+                            link.href = url;
+                            link.download = filename;
+                            document.body.appendChild(link);
+                            link.click();
+                            link.remove();
+
+                            setTimeout(() => URL.revokeObjectURL(url), 2000);
+                        }
+
+                        console.log("Select the two original GeoJSON files...");
+
+                        const picker = document.createElement("input");
+                        picker.type = "file";
+                        picker.accept = ".geojson,.json,application/json";
+                        picker.multiple = true;
+
+                        const selectedFiles = await new Promise(resolve => {
+                            picker.addEventListener("change", () => {
+                                resolve(Array.from(picker.files || []));
+                            }, { once: true });
+
+                            document.body.appendChild(picker);
+                            picker.click();
+                            picker.remove();
+                        });
+
+                        if (selectedFiles.length !== 2) {
+                            console.error("Please select exactly two GeoJSON files. Run the script again.");
+                            return;
+                        }
+
+                        const parsed = await Promise.all(
+                            selectedFiles.map(async file => ({
+                                name: file.name,
+                                data: JSON.parse(await file.text())
+                            }))
+                        );
+
+                        const assetFile = parsed.find(item => {
+                            const features = item.data.features || [];
+                            return hasField(features, "meter_number") &&
+                                   hasField(features, "asset_status");
+                        });
+
+                        const policyFile = parsed.find(item => {
+                            const features = item.data.features || [];
+                            return hasField(features, "PAY_POLICY");
+                        });
+
+                        if (!assetFile || !policyFile || assetFile === policyFile) {
+                            console.error(
+                                "Could not identify both files. Select the physical asset file " +
+                                "(meter_number and asset_status) and the payment-policy file (PAY_POLICY)."
+                            );
+                            return;
+                        }
+
+                        const assets = assetFile.data.features || [];
+                        const policies = policyFile.data.features || [];
+
+                        const existingMeters = assets.filter(feature =>
+                            clean(getProp(feature.properties, "asset_status")).toLowerCase() === "existing" &&
+                            feature.geometry &&
+                            feature.geometry.type === "Point" &&
+                            feature.geometry.coordinates
+                        );
+
+                        const policyPoints = policies.filter(feature =>
+                            feature.geometry &&
+                            feature.geometry.type === "Point" &&
+                            feature.geometry.coordinates
+                        );
+
+                        console.log("Physical asset records:", assets.length);
+                        console.log("Existing physical meters:", existingMeters.length);
+                        console.log("Payment-policy records:", policies.length);
+                        console.log("Starting spatial matching...");
+
+                        let matched = 0;
+                        let unmatched = 0;
+                        let ambiguous = 0;
+                        let conflictingPolicies = 0;
+                        const unmatchedMeters = [];
+                        const ambiguousMeters = [];
+                        let overReviewDistance = 0;
+                        let passportRecovered = 0;
+                        let passportConflicts = 0;
+                        let pmZoneConflicts = 0;
+
+                        const outputFeatures = existingMeters.map((asset, index) => {
+                            const assetProperties = asset.properties || {};
+                            const assetCoordinates = asset.geometry.coordinates;
+
+                            const candidates = [];
+
+                            for (const policy of policyPoints) {
+                                const distance = distanceMeters(
+                                    assetCoordinates,
+                                    policy.geometry.coordinates
+                                );
+
+                                if (distance <= MAX_DISTANCE_M) {
+                                    candidates.push({ feature: policy, distance });
+                                }
+                            }
+
+                            candidates.sort((a, b) => a.distance - b.distance);
+
+                            const properties = { ...assetProperties };
+
+                            properties.PAY_POLICY = null;
+                            properties.PARK_NO_PAY = null;
+                            properties.G_PASSPORT_ZONES = null;
+                            properties.G_PM_ZONE = null;
+                            properties.MATCHED_POLICY_ID = null;
+                            properties.POLICY_DISTANCE_M = null;
+                            properties.POLICY_CANDIDATE_COUNT = candidates.length;
+                            properties.MATCH_STATUS = "UNMATCHED";
+                            properties.MATCH_REVIEW = "";
+
+                            properties.PASSPORT_ZONE_CONFLICT = false;
+                            properties.PM_ZONE_CONFLICT = false;
+
+                            
+                            if (candidates.length === 0) {
+                                unmatched++;
+
+                                // Find the nearest policy even if it is beyond 15 meters.
+                                let nearestOutside = null;
+
+                                for (const policy of policyPoints) {
+                                    const distance = distanceMeters(
+                                        assetCoordinates,
+                                        policy.geometry.coordinates
+                                    );
+
+                                    if (!nearestOutside || distance < nearestOutside.distance) {
+                                        nearestOutside = {
+                                            feature: policy,
+                                            distance: distance
+                                        };
+                                    }
+                                }
+
+                                const nearestProperties = nearestOutside
+                                    ? nearestOutside.feature.properties || {}
+                                    : {};
+
+                                unmatchedMeters.push({
+                                    meter_number: getProp(assetProperties, "meter_number"),
+                                    nearest_distance_m: nearestOutside
+                                        ? Math.round(nearestOutside.distance * 100) / 100
+                                        : null,
+                                    nearest_policy_id:
+                                        getProp(nearestProperties, "METER_ID") ??
+                                        getProp(nearestProperties, "OBJECTID"),
+                                    nearest_pay_policy: getProp(nearestProperties, "PAY_POLICY"),
+                                    nearest_park_no_pay: getProp(nearestProperties, "PARK_NO_PAY"),
+                                    reason: "No policy within 15 meters"
+                                });
+
+                                return { ...asset, properties };
+                            }
+
+                            const nearest = candidates[0];
+
+                            properties.POLICY_DISTANCE_M =
+                                Math.round(nearest.distance * 100) / 100;
+
+                            if (nearest.distance > REVIEW_DISTANCE_M) {
+                                overReviewDistance++;
+                            }
+
+                            const closeCandidates = candidates.filter(candidate =>
+                                candidate.distance <= nearest.distance + AMBIGUITY_MARGIN_M
+                            );
+
+                            const closeSignatures = new Set(
+                                closeCandidates.map(candidate =>
+                                    paymentSignature(candidate.feature)
+                                )
+                            );
+
+                            
+                            if (closeSignatures.size > 1) {
+                                properties.MATCH_STATUS = "AMBIGUOUS";
+                                properties.MATCH_REVIEW = "Conflicting nearby payment rules";
+
+                                // Recover zones from all nearby candidates, even when
+                                // their payment policies conflict.
+                                const passportZones = uniqueValues(
+                                    closeCandidates.map(candidate =>
+                                        getProp(candidate.feature.properties, "G_PASSPORT_ZONES")
+                                    )
+                                );
+
+                                const pmZones = uniqueValues(
+                                    closeCandidates.map(candidate =>
+                                        getProp(candidate.feature.properties, "G_PM_ZONE")
+                                    )
+                                );
+
+                                if (passportZones.length === 1) {
+                                    properties.G_PASSPORT_ZONES = passportZones[0];
+                                    passportRecovered++;
+                                } else if (passportZones.length > 1) {
+                                    properties.PASSPORT_ZONE_CONFLICT = true;
+                                    passportConflicts++;
+                                }
+
+                                if (pmZones.length === 1) {
+                                    properties.G_PM_ZONE = pmZones[0];
+                                } else if (pmZones.length > 1) {
+                                    properties.PM_ZONE_CONFLICT = true;
+                                    pmZoneConflicts++;
+                                }
+
+                                if (
+                                    properties.PASSPORT_ZONE_CONFLICT ||
+                                    properties.PM_ZONE_CONFLICT
+                                ) {
+                                    properties.MATCH_REVIEW += "; Conflicting zone values";
+                                }
+
+                                ambiguous++;
+                                conflictingPolicies++;
+
+                                ambiguousMeters.push({
+                                    meter_number: getProp(assetProperties, "meter_number"),
+                                    nearest_distance_m: Math.round(nearest.distance * 100) / 100,
+                                    nearby_policy_candidates: closeCandidates.length,
+                                    candidates: closeCandidates.map(candidate => ({
+                                        policy_id:
+                                            getProp(candidate.feature.properties, "METER_ID") ??
+                                            getProp(candidate.feature.properties, "OBJECTID"),
+                                        distance_m: Math.round(candidate.distance * 100) / 100,
+                                        pay_policy: getProp(candidate.feature.properties, "PAY_POLICY"),
+                                        park_no_pay: getProp(candidate.feature.properties, "PARK_NO_PAY"),
+                                        passport_zone: getProp(candidate.feature.properties, "G_PASSPORT_ZONES"),
+                                        pm_zone: getProp(candidate.feature.properties, "G_PM_ZONE")
+                                    })),
+                                    reason: "Conflicting nearby payment rules"
+                                });
+
+                                return { ...asset, properties };
+                            }
+
+
+                            const chosen = nearest.feature;
+                            const chosenSignature = paymentSignature(chosen);
+
+                            properties.PAY_POLICY =
+                                getProp(chosen.properties, "PAY_POLICY");
+
+                            properties.PARK_NO_PAY =
+                                getProp(chosen.properties, "PARK_NO_PAY");
+
+                            const meterId =
+                                getProp(chosen.properties, "METER_ID") ??
+                                getProp(chosen.properties, "OBJECTID") ??
+                                getProp(chosen.properties, "id");
+
+                            properties.MATCHED_POLICY_ID = meterId ?? null;
+
+                            // Use nearby records with identical payment rules to recover
+                            // zone values when the nearest record does not contain them.
+                            const equivalentCandidates = candidates.filter(candidate =>
+                                paymentSignature(candidate.feature) === chosenSignature
+                            );
+
+                            const passportZones = uniqueValues(
+                                equivalentCandidates.map(candidate =>
+                                    getProp(candidate.feature.properties, "G_PASSPORT_ZONES")
+                                )
+                            );
+
+                            const pmZones = uniqueValues(
+                                equivalentCandidates.map(candidate =>
+                                    getProp(candidate.feature.properties, "G_PM_ZONE")
+                                )
+                            );
+
+                            if (passportZones.length === 1) {
+                                properties.G_PASSPORT_ZONES = passportZones[0];
+
+                                if (!clean(getProp(chosen.properties, "G_PASSPORT_ZONES"))) {
+                                    passportRecovered++;
+                                }
+                            } else if (passportZones.length > 1) {
+                                properties.PASSPORT_ZONE_CONFLICT = true;
+                                passportConflicts++;
+                            }
+
+                            if (pmZones.length === 1) {
+                                properties.G_PM_ZONE = pmZones[0];
+                            } else if (pmZones.length > 1) {
+                                properties.PM_ZONE_CONFLICT = true;
+                                pmZoneConflicts++;
+                            }
+
+                            properties.MATCH_STATUS = "MATCHED";
+
+                            if (nearest.distance > REVIEW_DISTANCE_M) {
+                                properties.MATCH_REVIEW = "Matched over 8 meters away";
+                            }
+
+                            if (
+                                properties.PASSPORT_ZONE_CONFLICT ||
+                                properties.PM_ZONE_CONFLICT
+                            ) {
+                                properties.MATCH_REVIEW +=
+                                    (properties.MATCH_REVIEW ? "; " : "") +
+                                    "Conflicting zone values";
+                            }
+
+                            matched++;
+
+                            return { ...asset, properties };
+                        });
+
+                        const output = {
+                            type: "FeatureCollection",
+                            features: outputFeatures
+                        };
+
+                        console.log("Final physical meter merge:");
+                        console.table({
+                            "Existing physical meters": existingMeters.length,
+                            "Successfully matched": matched,
+                            "Unmatched or ambiguous": unmatched + ambiguous,
+                            "Conflicting payment policies": conflictingPolicies,
+                            "Matches over 8 meters": overReviewDistance,
+                            "Passport Zones recovered": passportRecovered,
+                            "Passport Zone conflicts": passportConflicts,
+                            "PM Zone conflicts": pmZoneConflicts
+                        });
+
+                        downloadGeoJSON(output, "Parking_Meters_Merged.geojson");
+
+                        
+                        console.log("========== MATCHING DIAGNOSTICS ==========");
+
+                        console.log("UNMATCHED METERS (" + unmatchedMeters.length + ")");
+                        console.table(unmatchedMeters);
+
+                        console.log("AMBIGUOUS METERS (" + ambiguousMeters.length + ")");
+                        console.table(ambiguousMeters);
+
+                        // Make the lists easy to copy and inspect.
+                        console.log("Unmatched meter details:", unmatchedMeters);
+                        console.log("Ambiguous meter details:", ambiguousMeters);
+
+                        console.log("========== END DIAGNOSTICS ==========");
+
+                        console.log("COMPLETE! Downloaded Parking_Meters_Merged.geojson");
+                    })();
+                </textarea>
+
+                <p>
+                    <button type="button" onclick="(function(){
+                        const box = document.getElementById('meter-merge-script');
+                        box.select();
+                        navigator.clipboard.writeText(box.value).then(
+                            () => alert('Merge script copied! Paste it into the browser console.'),
+                            () => alert('Please select the script and copy it manually.')
+                        );
+                    })();">
+                        Copy Merge Script
+                    </button>
+                </p>
+
+                <div class="instructions">
+                    <strong>Important:</strong>
+                    <ul>
+                        <li>Only physical meters with status <strong>Existing</strong> are included.</li>
+                        <li>Policy records are matched geographically within 15 meters.</li>
+                        <li>Nearby conflicting payment rules are marked ambiguous rather than guessed.</li>
+                        <li>Zone values are only populated when the nearby equivalent-policy records agree.</li>
+                        <li>Review records marked unmatched, ambiguous, or with zone conflicts.</li>
+                    </ul>
+                </div>
+
+                <p>
+                    <strong>Final output:</strong>
+                    <code>meters/Parking_Meters_Merged.geojson</code>
+                </p>
+
+            </div>
+
+        </details>
+
+    </div>
+
+    <div class="data-item">
+        <h3>Municipal Parking Lots</h3>
+        <p>City-owned parking lots, lot numbers, addresses and available spaces.</p>
+
+        <a class="download-link" href="https://gisportal.boston.gov/arcgis/rest/services/BTD/Cartegraph_BTD_readonly/FeatureServer/35/query?where=1%3D1&amp;outFields=*&amp;returnGeometry=true&amp;outSR=4326&amp;f=geojson" target="_blank">
+            Download Municipal Parking Lots
+        </a>
+    </div>
+
+    <div class="data-item">
+        <h3>Neighborhood Boundaries</h3>
+        <p>Boston Planning and Development Agency neighborhood boundary polygons.</p>
+
+        <a class="download-link" href="https://gis.bostonplans.org/hosting/rest/services/Hosted/Boston_Neighborhood_Boundaries/FeatureServer/5/query?where=1%3D1&amp;outFields=name&amp;returnGeometry=true&amp;outSR=4326&amp;f=geojson" target="_blank">
+            Download Neighborhood Boundaries
+        </a>
+    </div>
+
+    <div class="instructions">
+        <strong>How to save the data:</strong><br>
+        1. Click a data link.<br>
+        2. The GeoJSON response opens in a new tab.<br>
+        3. Choose File → Save As (Command+S on Mac).<br>
+        4. Save the file using the exact filename listed below.<br>
+        5. Replace the existing file in your Tagger Map project.
+    </div>
+
+    <h3>Required filenames</h3>
+
+    <ul>
+        <li>resident_parking_signs.geojson</li>
+        <li>Parking_Meters.geojson (source payment policies)</li>
+        <li>Physical_Parking_Meters.geojson (source physical meters)</li>
+        <li>Parking_Meters_Merged.geojson (final map dataset)</li>
+        <li>municipal_parking_lots.geojson</li>
+        <li>boston-neighborhoods.geojson</li>
+    </ul>
+
+    <p><a href="index.html">← Back to Tagger Map</a></p>
+
+</div>
+
+</body>
+</html>

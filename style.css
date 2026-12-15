@@ -48,6 +48,18 @@ body {
     margin: 14px 18px;
 }
 
+.leaflet-bottom.leaflet-right {
+    bottom: 20px;
+}
+
+.leaflet-left .leaflet-control, .leaflet-top {
+    margin: 0;
+}
+
+.leaflet-touch .leaflet-control-layers, .leaflet-touch .leaflet-bar {
+    border: none;
+}
+
 .neighborhood-label {
     background: transparent;
     border: none;
@@ -93,18 +105,39 @@ body {
     font-weight: bold;
 }
 
-#left-nav-control {
-    display: block;
-    padding: 8px 12px;
-    background: white;
-    color: black;
-    border: none;
-    cursor: pointer;
-    font-size: 14px;
+#consoleDiv {
+    display: flex;
+    align-items: center;
+    gap: 8px;
 }
 
-#left-nav-control:hover {
-    background: #f4f4f4;
+#consoleText {
+    flex: 1;
+    min-width: 0;
+}
+
+#add-location-marker-button {
+    flex-shrink: 0;
+    border: none;
+    background: transparent;
+    font-size: 20px;
+    cursor: pointer;
+    padding: 4px 8px;
+}
+
+#left-nav-control,
+#search-location-control {
+    font-size: 22px;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: white;
+    color: #333;
+    border: none;
+    cursor: pointer;
 }
 
 .tiny_description {
@@ -124,6 +157,16 @@ body {
 }
 
 
+.meter-popup-details-label {
+    font-weight: 500;
+}
+
+.meter-popup-details-value {
+    font-size: 25px;
+    font-weight: 700;
+    color: blue;
+}
+
 input[type='checkbox'] {
     -webkit-appearance:none;
     width:30px;
@@ -136,6 +179,88 @@ input[type='checkbox']:checked {
     /* background: #abd; */
     /* background: rgb(2, 18, 50); */
     background: blue;
+}
+
+
+/* Street location search panel */
+#location-search-panel {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1001;
+    width: min(500px, calc(100% - 30px));
+    max-height: 0;
+    overflow: hidden;
+    opacity: 0;
+    background: white;
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+    transition: max-height 0.3s ease, opacity 0.3s ease;
+}
+
+.location-search-inner {
+    display: flex;
+    gap: 6px;
+    padding: 10px;
+}
+
+#location-search-input {
+    flex: 1;
+    min-width: 0;
+    padding: 8px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 16px !important;
+}
+
+#location-search-panel button {
+    padding: 8px 12px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    background: #f5f5f5;
+    white-space: nowrap;
+}
+
+#location-search-message {
+    padding: 0 10px 8px;
+    font-size: 12px;
+    color: #555;
+}
+
+/* Allow room for the search results */
+#location-search-panel.search-open {
+    max-height: 420px;
+    opacity: 1;
+}
+
+/* Search results list */
+#location-search-results {
+    max-height: 230px;
+    overflow-y: auto;
+    border-top: 1px solid #eee;
+}
+
+#location-search-results:empty {
+    display: none;
+}
+
+/* Individual search results */
+#location-search-results .location-search-result {
+    display: block;
+    width: 100%;
+    padding: 10px;
+    text-align: left;
+    white-space: normal;
+    background: white;
+    border: none;
+    border-bottom: 1px solid #eee;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+#location-search-results .location-search-result:hover {
+    background: #f2f2f2;
 }
 
 #buy-me-coffee {

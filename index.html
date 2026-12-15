@@ -31,90 +31,135 @@
       id="buy-me-coffee">
       Buy Me a Coffee
     </a>
+    
+    
     <div id="leftNav" class="sideNav">
-      <a href="javascript:void(0)" class="closebtn" onclick="closeNav()">&times;</a>
-      <div class="container">
-        
+
         <form id="route-form">
 
-          <input type="hidden" name="neighborhoodsFilter" value="1">
-          <input type="hidden" name="locationsFilter" value="1">
+            <input type="hidden" name="neighborhoodsFilter" value="1">
+            <input type="hidden" name="locationsFilter" value="1">
 
-          <div class="nav-columns">
+            <!-- TOP SECTION -->
+            <div class="nav-header">
 
-            <div class="nav-column">
-              <h4>Routes</h4>
-              <button type="button" onClick="selectAllRoutes()">All</button>
-              <button type="button" onClick="deselectAllRoutes()">None</button>
-              <div id="route-form-checkboxes"></div>
-            </div>
+                <button type="submit" class="btn btn-default nav-save-button">
+                    Save
+                </button>
+                <a href="javascript:void(0)"
+                   class="closebtn"
+                   onclick="closeNav()">&times;</a>
 
-            <div class="nav-column">
-              <h4>Neighborhoods</h4>
-              <button type="button" onclick="selectAllNeighborhoods()">All</button>
-              <button type="button" onclick="deselectAllNeighborhoods()">None</button>
-              <div id="neighborhood-form-checkboxes"></div>
-            </div>
+                <div class="nav-columns">
 
-          </div>
+                    <div class="nav-column">
+                        <h4>Routes</h4>
+                        <button type="button" onclick="selectAllRoutes()">All</button>
+                        <button type="button" onclick="deselectAllRoutes()">None</button>
+                    </div>
 
-          <hr>
-          <div id="route-form-settings-checkboxes">
-            <label>
-              <input type="checkbox" name="showParkingMeters" id="settings-showParkingMeters" value="true">
-              <div class="navCheckBoxDiv" title="Show signs that are on right now">
-                <span>Meters</span>
-                <br>
-                <span class="tiny_description">[ ON NOW ]</span>
-              </div>
-            </label>
-            <label>
-              <input type="checkbox" id="settings-showAllMeters">
-              <div class="navCheckBoxDiv" title="Show the signs that are off too">
-                <span>Show all</span>
-                <br>
-                <span class="tiny_description">[ SHOW OFF TOO ]</span>
-              </div>
-            </label>
-            <br>
-            <label>
-              <input
-                type="checkbox"
-                name="showResidentParkingSigns"
-                id="settings-showResidentParkingSigns"
-                value="true">
-              <div class="navCheckBoxDiv" title="Show signs that are on right now">
-                <span>Resident Parking</span>
-                <br>
-                <span class="tiny_description">[ ON NOW ]</span>
-              </div>
-            </label>
-            <label>
-              <input type="checkbox" id="settings-showAllResidentSigns">
-              <div class="navCheckBoxDiv" title="Show the signs that are off too">
-                <span>Show all</span>
-                <br>
-                <span class="tiny_description">[ SHOW OFF TOO ]</span>
-              </div>
-            </label>
-            <br>
-              <label>
-                <input
-                  type="checkbox"
-                  name="showMunicipalLots"
-                  id="settings-showMunicipalLots"
-                  value="true">
-                <div class="navCheckBoxDiv">
-                  <span>City Parking Lots</span>
-                  <br>
-                <span class="tiny_description">[ SELECT NEIGHBORHOODS ]</span>
+                    <div class="nav-column">
+                        <h4>Neighborhoods</h4>
+                        <button type="button" onclick="selectAllNeighborhoods()">All</button>
+                        <button type="button" onclick="deselectAllNeighborhoods()">None</button>
+                    </div>
+
                 </div>
-              </label>
-          </div>
-          <button type="submit" class="btn btn-default">Save</button>
+            </div>
+
+            <!-- MIDDLE SECTION: SCROLLABLE -->
+            <div class="nav-scroll">
+
+                <div class="nav-columns">
+
+                    <div class="nav-column">
+                        <div id="route-form-checkboxes"></div>
+                    </div>
+
+                    <div class="nav-column">
+                        <div id="neighborhood-form-checkboxes"></div>
+                    </div>
+
+                </div>
+
+            </div>
+
+            <!-- SETTINGS SECTION -->
+            <div class="nav-settings settings-hidden" id="nav-settings">
+
+                <div class="settings-info">
+                    &#9432; SELECT NEIGHBORHOODS TO DISPLAY THESE
+                </div>
+
+                <div id="route-form-settings-checkboxes">
+
+                    <label>
+                        <input type="checkbox" name="showParkingMeters"
+                            id="settings-showParkingMeters" value="true">
+                        <div class="navCheckBoxDiv" title="Show signs that are on right now">
+                            <span>Meters</span><br>
+                            <span class="tiny_description">[ ON NOW ]</span>
+                        </div>
+                    </label>
+
+                    <label>
+                        <input type="checkbox" id="settings-showAllMeters">
+                        <div class="navCheckBoxDiv" title="Show the signs that are off too">
+                            <span>Show all</span><br>
+                            <span class="tiny_description">[ SHOW OFF TOO ]</span>
+                        </div>
+                    </label>
+
+                    <br>
+
+                    <label>
+                        <input type="checkbox" name="showResidentParkingSigns"
+                            id="settings-showResidentParkingSigns" value="true">
+                        <div class="navCheckBoxDiv" title="Show signs that are on right now">
+                            <span>Resident Parking</span><br>
+                            <span class="tiny_description">[ ON NOW ]</span>
+                        </div>
+                    </label>
+
+                    <label>
+                        <input type="checkbox" id="settings-showAllResidentSigns">
+                        <div class="navCheckBoxDiv" title="Show the signs that are off too">
+                            <span>Show all</span><br>
+                            <span class="tiny_description">[ SHOW OFF TOO ]</span>
+                        </div>
+                    </label>
+
+                    <br>
+
+                    <label>
+                        <input type="checkbox" name="showMunicipalLots"
+                            id="settings-showMunicipalLots" value="true">
+                        <div class="navCheckBoxDiv">
+                            <span>City Parking Lots</span>
+                        </div>
+                    </label>
+
+                </div>
+
+            </div>
+
+            <!-- FOURTH SECTION: FIXED FOOTER -->
+            <div class="nav-footer">
+
+                <button type="button"
+                        class="btn btn-default"
+                        id="toggle-settings-button"
+                        onclick="toggleNavSettings()">
+                    More Settings
+                </button>
+
+            </div>
+
         </form>
-      </div>
+
     </div>
+
+
 
     <div id="commentsNav" class="sideNav">
       <a href="javascript:void(0)" class="closebtn" onclick="closeCommentsNav()">&times;</a>
@@ -125,12 +170,34 @@
 
     <div id="consoleDiv" class="console">
       <div id="consoleText" class="consoleHighlighted"></div>
+      <button id="add-location-marker-button"
+              type="button"
+              title="Add marker"
+              style="display:none;">
+          &#128204;
+      </button>
     </div>
     
     <!-- Use any element to open the sidenav -->
-    <button id="left-nav-control" class="map-control" onclick="openNav()">Settings</button>
+    <button id="left-nav-control" class="map-control" onclick="openNav()">&#9881;</button>
     <button id="comments-nav-control" class="map-control" onclick="openCommentsNav()">Comments</button>
+    <button id="search-location-control" class="map-control" onclick="toggleLocationSearch()">&#128269;</button>
     
+    <div id="location-search-panel">
+        <div class="location-search-inner">
+            <input
+                type="search"
+                id="location-search-input"
+                placeholder="Enter street address or intersection..."
+            >
+            <button type="button" onclick="searchLocation()">Search</button>
+            <button type="button" onclick="toggleLocationSearch()">Close</button>
+        </div>
+
+        <div id="location-search-results"></div>
+        <div id="location-search-message"></div>
+    </div>
+
     <div id="map">Loading...</div>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>

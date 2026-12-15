@@ -1,48 +1,69 @@
-/* The side navigation menu */
+
+/* =========================================
+   SIDE NAVIGATION
+========================================= */
+
 .sideNav {
-  height: 100%; /* 100% Full-height */
-  width: 0; /* 0 width - change this with JavaScript */
-  position: fixed; /* Stay in place */
-  z-index: 10000; /* Stay on top */
-  top: 0; /* Stay at the top */
-  left: 0;
-  background-color: #fff;
-  /* Disable horizontal scroll */
-  overflow-x: hidden;
-  padding-top: 60px; /* Place content 60px from the top */
-  transition: 0.5s; /* 0.5 second transition effect to slide in the sidenav */
+    height: 100%;
+    height: 100dvh;
+    width: 0;
+    position: fixed;
+    z-index: 10000;
+    top: 0;
+    left: 0;
+    background-color: #fff;
+    overflow: hidden;
+    padding-top: 0;
+    transition: 0.5s;
+    box-sizing: border-box;
 }
 
-/* The navigation menu links */
-.sideNav a {
-  padding: 8px 8px 8px 32px;
-  text-decoration: none;
-  font-size: 25px;
-  color: #818181;
-  display: block;
-  transition: 0.3s;
+/* Main form fills the navigation window */
+#leftNav form {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
 }
 
-/* When you mouse over the navigation links, change their color */
-.sideNav a:hover {
-  color: #f1f1f1;
+/* =========================================
+   TOP SECTION: HEADERS AND BUTTONS
+========================================= */
+
+.nav-header {
+    flex-shrink: 0;
+    position: relative;
+    padding: 45px 10px 5px;
+    background: white;
+    border-bottom: 1px solid #ddd;
 }
 
-/* Position and style the close button (top right corner) */
+/* Close button */
 .sideNav .closebtn {
-  position: absolute;
-  top: 0;
-  right: 0;
-  font-size: 36px;
-  margin-left: 50px;
+    position: absolute;
+    top: 0;
+    right: 12px;
+    font-size: 32px;
+    color: #818181;
+    text-decoration: none;
+    padding: 0 8px;
+    margin: 0;
+    display: block;
 }
 
-.navCheckBoxDiv {
-    float: right;
-    margin-top: 10px;
-    margin-left: 10px;
+.nav-save-button {
+    position: absolute;
+    top: 8px;
+    left: 10px;
+    padding: 4px 12px;
+    font-size: 13px;
 }
 
+.sideNav .closebtn:hover {
+    color: #333;
+}
+
+/* Two columns */
 .nav-columns {
     display: flex;
     gap: 5px;
@@ -57,26 +78,107 @@
 }
 
 .nav-column h4 {
-    margin-top: 10px;
+    margin-top: 5px;
     font-weight: bold;
 }
 
 .nav-column button {
-    margin-bottom: 8px;
+    margin-bottom: 5px;
 }
 
-#leftNav .container {
-    width: 100%;
-    padding-left: 10px;
-    padding-right: 10px;
-    box-sizing: border-box;
+/* =========================================
+   MIDDLE SECTION: SCROLLABLE CHECKBOXES
+========================================= */
+
+.nav-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 5px 10px;
+    -webkit-overflow-scrolling: touch;
 }
 
+/* =========================================
+   THIRD SECTION: FIXED SETTINGS
+========================================= */
+
+.nav-settings hr {
+    display: none;
+}
+
+/* Settings checkbox layout */
+#route-form-settings-checkboxes {
+    overflow: visible;
+}
+
+
+/* =========================================
+   FOURTH SECTION: FIXED SETTINGS
+========================================= */
+
+.nav-footer {
+    flex-shrink: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    background: #f5f5f5;
+    border-top: 1px solid #ddd;
+}
+
+.nav-footer button {
+    margin: 0;
+    white-space: nowrap;
+}
+
+/* SETTINGS SECTION */
+
+.nav-settings {
+    flex-shrink: 0;
+    padding: 5px 10px;
+    background: white;
+    border-top: 1px solid #ddd;
+    box-shadow: 0 -2px 5px rgba(0,0,0,0.08);
+    overflow: hidden;
+    max-height: 250px;
+    opacity: 1;
+    transition:
+        max-height 0.35s ease,
+        opacity 0.25s ease,
+        padding 0.35s ease,
+        border-width 0.35s ease;
+}
+
+.nav-settings.settings-hidden {
+    max-height: 0;
+    opacity: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-top-width: 0;
+}
+
+/* =========================================
+   CHECKBOX LABELS
+========================================= */
+
+.navCheckBoxDiv {
+    float: right;
+    margin-top: 10px;
+    margin-left: 10px;
+}
+
+/* Tiny descriptions */
+.tiny_description {
+    font-size: 5px;
+}
+
+/* Neighborhood checkbox labels */
 #neighborhood-form-checkboxes label {
     display: flex;
     align-items: flex-start;
     white-space: normal;
-    /*gap: 5px;*/
     margin-bottom: 1px;
     line-height: 1.2;
 }
@@ -86,12 +188,36 @@
     margin: 3px 0 0 0;
 }
 
-.giscus-frame {
-  width: 200px;
+.settings-info {
+    background-color: #f0f7ff;
+    color: #1a1a1a;
+    font-size: 0.95rem;
+    text-align: center;
+    font-weight: bold;
+    border-left: 1px solid #0066cc;
+    border-right: 1px solid #0066cc;
+    border-top: 1px solid #0066cc;
+    border-bottom: 1px solid #0066cc;
+    border-radius: 4px
 }
 
-/* On smaller screens, where height is less than 450px, change the style of the sidenav (less padding and a smaller font size) */
-@media screen and (max-height: 450px) {
-  .sideNav {padding-top: 15px;}
-  .sideNav a {font-size: 18px;}
+/* =========================================
+   CONTAINER
+========================================= */
+
+#leftNav .container {
+    width: 100%;
+    padding: 0;
 }
+
+/* =========================================
+   OTHER NAVIGATION ELEMENTS
+========================================= */
+
+.giscus-frame {
+    width: 200px;
+}
+
+
+
+

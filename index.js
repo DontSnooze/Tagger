@@ -19,6 +19,8 @@ var municipalLotsLayer = L.layerGroup();
 var municipalLots = [];
 var shouldShowMunicipalLots = false;
 
+let currentGeocodedLocation = null;
+
 // false = all Boston lots
 // true = lots in selected neighborhoods only
 const FILTER_MUNICIPAL_LOTS_BY_NEIGHBORHOOD = true;
@@ -29,10 +31,16 @@ const taggerMapId = "67a3f6d5605a8cd";
 function initMap() {
     document.getElementById("map").innerHTML = "";
 
-    map = L.map("map").setView(
+    map = L.map("map", {
+        zoomControl: false
+    }).setView(
         [initialPosition.lat, initialPosition.lng],
         15
     );
+
+    L.control.zoom({
+        position: "bottomright"
+    }).addTo(map);
 
     map.on("click", function(e) {
         geocodeLatLng(e.latlng.lat, e.latlng.lng);
@@ -172,6 +180,7 @@ function initMap() {
     }
 
     setupSideNav();
+    setupSearchButton();
     setupCommentsNav();
     setupGetCurrentPosition();
     monitor_position(map);
@@ -218,6 +227,20 @@ function setupSideNav() {
     }
 
     const navButton = document.getElementById("left-nav-control");
+    const navControl = L.control({ position: "topleft" });
+
+    navControl.onAdd = function() {
+        const container = L.DomUtil.create("div", "leaflet-bar");
+        container.appendChild(navButton);
+        L.DomEvent.disableClickPropagation(container);
+        return container;
+    };
+
+    navControl.addTo(map);
+}
+
+function setupSearchButton() {
+    const navButton = document.getElementById("search-location-control");
     const navControl = L.control({ position: "topleft" });
 
     navControl.onAdd = function() {
@@ -522,52 +545,25 @@ function loadNeighborhoodBoundaries() {
         });
 }
 
+
 async function loadResidentParkingSigns() {
-    const baseUrl =
-        "https://gisportal.boston.gov/arcgis/rest/services/BTD/Cartegraph_BTD_readonly/FeatureServer/26/query";
-
-    const pageSize = 2000;
-    let offset = 0;
-    let allSigns = [];
-
     try {
-        while (true) {
-            const params = new URLSearchParams({
-                where: "mutcdcode LIKE 'PB-%'",
-                outFields: "objectid,mutcdcode,variabletext,locationdescription,notes,street,addressnumber",
-                returnGeometry: "true",
-                outSR: "4326",
-                f: "geojson",
-                resultOffset: offset,
-                resultRecordCount: pageSize
-            });
+        const response = await fetch(
+            "signs/resident_parking_signs.geojson"
+        );
 
-            const response = await fetch(baseUrl + "?" + params.toString());
-
-            if (!response.ok) {
-                throw new Error("Resident parking signs request failed");
-            }
-
-            const data = await response.json();
-            const features = data.features || [];
-
-            allSigns.push(...features);
-
-            console.log("Loaded resident parking signs:", allSigns.length);
-
-            if (features.length < pageSize) {
-                break;
-            }
-
-            offset += pageSize;
+        if (!response.ok) {
+            throw new Error("Unable to load local resident parking signs");
         }
 
-        residentParkingSigns = allSigns;
+        const data = await response.json();
 
-        console.log(
-            "Total resident parking signs loaded:",
-            residentParkingSigns.length
-        );
+        residentParkingSigns = data.features || [];
+
+        // console.log(
+        //     "Resident parking signs loaded locally:",
+        //     residentParkingSigns.length
+        // );
 
         refreshResidentParkingSigns();
 
@@ -579,6 +575,7 @@ async function loadResidentParkingSigns() {
         console.error("Resident parking signs error:", error);
     }
 }
+
 
 function pointInRing(lng, lat, ring) {
     let inside = false;
@@ -737,10 +734,10 @@ function refreshResidentParkingSigns() {
         marker.addTo(residentParkingSignsLayer);
     });
 
-    console.log(
-        "Resident parking signs currently displayed:",
-        residentParkingSignsLayer.getLayers().length
-    );
+    // console.log(
+    //     "Resident parking signs currently displayed:",
+    //     residentParkingSignsLayer.getLayers().length
+    // );
 }
 
 function getResidentParkingHours(signCode) {
@@ -771,6 +768,7 @@ function getResidentParkingHours(signCode) {
     return restrictions[suffix] || "Restriction not identified - Check posted sign";
 }
 
+
 function refreshParkingMeters() {
     meterLayer.clearLayers();
 
@@ -782,6 +780,17 @@ function refreshParkingMeters() {
 
     parkingMeters.forEach(meter => {
         if (!meter.geometry || !meter.geometry.coordinates) {
+            return;
+        }
+
+        const properties = meter.properties || {};
+
+        // Only display actual physical meters that still exist.
+        const assetStatus = String(
+            properties.asset_status || ""
+        ).trim().toLowerCase();
+
+        if (assetStatus !== "existing") {
             return;
         }
 
@@ -805,19 +814,15 @@ function refreshParkingMeters() {
             return;
         }
 
-        const properties = meter.properties || {};
-
-        const payment = getMeterPaymentStatus(properties.PAY_POLICY);
-
-        const meterState = (properties.METER_STATE || "").toUpperCase();
-        const spaceState = (properties.SPACE_STATE || "").toUpperCase();
+        const payment = getMeterPaymentStatus(
+            properties.PAY_POLICY,
+            properties.PARK_NO_PAY
+        );
 
         let color = "#888888";
         let status = "Payment schedule unknown";
 
-        if (meterState !== "ACTIVE" || spaceState !== "ACTIVE") {
-            status = "Meter or parking space is not active";
-        } else if (payment.status === "paid") {
+        if (payment.status === "paid") {
             color = "#FF8C00";
             status = "Payment required now";
         } else if (payment.status === "free") {
@@ -825,13 +830,8 @@ function refreshParkingMeters() {
             status = "No payment required now";
         }
 
-        // When Show all meters is off, keep only active paid meters.
-        if (
-            !showAllMeters &&
-            (meterState !== "ACTIVE" ||
-             spaceState !== "ACTIVE" ||
-             payment.status !== "paid")
-        ) {
+        // When Show All is off, only show meters requiring payment now.
+        if (!showAllMeters && payment.status !== "paid") {
             return;
         }
 
@@ -850,24 +850,46 @@ function refreshParkingMeters() {
         popup.appendChild(title);
 
         const details = [
-            ["Meter Number", properties.METER_ID],
-            ["Street", properties.STREET],
-            ["Space Number", properties.SPACE_NUMBER],
-            ["Neighborhood", neighborhoodName],
-            ["Meter Type", properties.METER_TYPE],
+            ["Meter Number", properties.meter_number],
+            ["Passport Zone", properties.G_PASSPORT_ZONES],
+            ["Location", properties.address_number + " " + properties.street + ", " + neighborhoodName],
             ["Current Status", status],
-            ["Rate", properties.BASE_RATE != null ? "$" + properties.BASE_RATE : null],
-            ["Time Limit", payment.schedule ? payment.schedule.limit + " minutes" : null],
-            ["Paid Hours / Days", properties.PAY_POLICY],
-            ["Free Hours / Days", properties.PARK_NO_PAY],
-            ["Meter State", properties.METER_STATE],
-            ["Space State", properties.SPACE_STATE]
+            ["PM Zone", properties.G_PM_ZONE],
+            ["Paid Hours / Days", properties.PAY_POLICY]
+            // ["Free Hours / Days", properties.PARK_NO_PAY],
+            // ["Policy Match Distance",
+            //     properties.POLICY_DISTANCE_M != null
+            //         ? properties.POLICY_DISTANCE_M + " meters"
+            //         : null],
+            // ["Match Review", properties.MATCH_REVIEW]
         ];
 
         details.forEach(([label, value]) => {
-            if (value !== null && value !== undefined && value !== "") {
+            if (
+                value !== null &&
+                value !== undefined &&
+                value !== ""
+            ) {
                 const line = document.createElement("div");
+
                 line.textContent = label + ": " + value;
+
+                if (label == "Meter Number" || label == "Passport Zone") {
+                    line.textContent = ""
+                    const span1 = document.createElement("span");
+
+                    span1.classList.add("meter-popup-details-label");
+                    span1.textContent = label + ": ";
+
+                    const span2 = document.createElement("span");
+
+                    span2.classList.add("meter-popup-details-value");
+                    span2.textContent = value
+
+                    line.appendChild(span1)
+                    line.appendChild(span2)
+                }
+                
                 popup.appendChild(line);
             }
         });
@@ -876,11 +898,12 @@ function refreshParkingMeters() {
         marker.addTo(meterLayer);
     });
 
-    console.log(
-        "Parking meters currently displayed:",
-        meterLayer.getLayers().length
-    );
+    // console.log(
+    //     "Physical parking meters currently displayed:",
+    //     meterLayer.getLayers().length
+    // );
 }
+
 
 function getBostonTime() {
     const parts = new Intl.DateTimeFormat("en-US", {
@@ -946,6 +969,7 @@ function parseMeterDays(dayText) {
     return day === -1 ? [] : [day];
 }
 
+
 function parseMeterSchedule(policy) {
     if (!policy || policy === "None") return [];
 
@@ -954,19 +978,19 @@ function parseMeterSchedule(policy) {
 
     for (const entry of entries) {
         const match = entry.trim().match(
-            /^(\d{1,2}:\d{2}(?:AM|PM))-(\d{1,2}:\d{2}(?:AM|PM))\s+(SUN|MON|TUE|WED|THU|FRI|SAT)(?:-(SUN|MON|TUE|WED|THU|FRI|SAT))?\s+\$(\d+(?:\.\d+)?)\s+(\d+)$/
+            /^(\d{1,2}:\d{2}(?:AM|PM))-(\d{1,2}:\d{2}(?:AM|PM))\s+(SUN|MON|TUE|WED|THU|FRI|SAT)(?:-(SUN|MON|TUE|WED|THU|FRI|SAT))?(?:\s+\$(\d+(?:\.\d+)?)\s+(\d+))?$/i
         );
 
         if (!match) continue;
 
-        const start = parseMeterTime(match[1]);
-        const end = parseMeterTime(match[2], true);
+        const start = parseMeterTime(match[1].toUpperCase());
+        const end = parseMeterTime(match[2].toUpperCase(), true);
 
         const dayText = match[4]
             ? `${match[3]}-${match[4]}`
             : match[3];
 
-        const days = parseMeterDays(dayText);
+        const days = parseMeterDays(dayText.toUpperCase());
 
         if (start === null || end === null || days.length === 0) {
             continue;
@@ -976,18 +1000,42 @@ function parseMeterSchedule(policy) {
             start,
             end,
             days,
-            rate: Number(match[5]),
-            limit: Number(match[6])
+            rate: match[5] != null ? Number(match[5]) : null,
+            limit: match[6] != null ? Number(match[6]) : null
         });
     }
 
     return schedules;
 }
 
-function getMeterPaymentStatus(policy) {
-    const schedules = parseMeterSchedule(policy);
+function meterScheduleIsActive(schedule, now) {
+    const previousDay = (now.day + 6) % 7;
 
-    if (schedules.length === 0) {
+    if (schedule.start < schedule.end) {
+        return (
+            schedule.days.includes(now.day) &&
+            now.minutes >= schedule.start &&
+            now.minutes < schedule.end
+        );
+    }
+
+    if (schedule.start > schedule.end) {
+        return (
+            (schedule.days.includes(now.day) &&
+                now.minutes >= schedule.start) ||
+            (schedule.days.includes(previousDay) &&
+                now.minutes < schedule.end)
+        );
+    }
+
+    return false;
+}
+
+function getMeterPaymentStatus(payPolicy, noPayPolicy) {
+    const paidSchedules = parseMeterSchedule(payPolicy);
+    const freeSchedules = parseMeterSchedule(noPayPolicy);
+
+    if (paidSchedules.length === 0 && freeSchedules.length === 0) {
         return {
             status: "unknown",
             schedule: null
@@ -996,24 +1044,36 @@ function getMeterPaymentStatus(policy) {
 
     const now = getBostonTime();
 
-    for (const schedule of schedules) {
-        if (
-            schedule.days.includes(now.day) &&
-            now.minutes >= schedule.start &&
-            now.minutes < schedule.end
-        ) {
-            return {
-                status: "paid",
-                schedule
-            };
-        }
+    const activePaidSchedule = paidSchedules.find(schedule =>
+        meterScheduleIsActive(schedule, now)
+    );
+
+    if (activePaidSchedule) {
+        return {
+            status: "paid",
+            schedule: activePaidSchedule
+        };
     }
 
+    const activeFreeSchedule = freeSchedules.find(schedule =>
+        meterScheduleIsActive(schedule, now)
+    );
+
+    if (activeFreeSchedule) {
+        return {
+            status: "free",
+            schedule: activeFreeSchedule
+        };
+    }
+
+    // If neither policy explicitly covers the current time,
+    // don't guess that parking is free.
     return {
-        status: "free",
+        status: "unknown",
         schedule: null
     };
 }
+
 
 function testMeterSchedules() {
     const tests = [
@@ -1226,7 +1286,7 @@ function loadMunicipalParkingLots() {
             municipalLotsLayer.addTo(map);
         }
 
-        console.log("Municipal parking lots loaded:", municipalLots.length);
+        // console.log("Municipal parking lots loaded:", municipalLots.length);
 
     }).fail(function(error) {
         console.error("Unable to load municipal parking lots:", error);
@@ -1393,6 +1453,15 @@ async function geocodeLatLng(lat, lng) {
         const data = await response.json();
         const consoleText = document.getElementById("consoleText");
 
+        currentGeocodedLocation = {
+            lat: Number(lat),
+            lng: Number(lng),
+            displayName: data.display_name || "Address not found"
+        };
+
+        document.getElementById("add-location-marker-button").style.display =
+            data.display_name ? "inline-block" : "none";
+
         consoleText.textContent =
             data.display_name || "Address not found";
 
@@ -1453,16 +1522,317 @@ function handleLocationFinishedLoading() {
 }
 
 function loadParkingMetersFromFile() {
-    $.getJSON("meters/Parking_Meters.geojson", function(meterData) {
-        parkingMeters = meterData.features;
+    $.getJSON("meters/Parking_Meters_Merged.geojson", function(meterData) {
+        parkingMeters = meterData.features || [];
+
+        // console.log(
+        //     "Physical parking meters loaded:",
+        //     parkingMeters.length
+        // );
+
         handleParkingMetersFinishedLoading();
     }).fail(function(error) {
-        console.error("Unable to load parking meter GeoJSON:", error);
+        console.error("Unable to load merged parking meter GeoJSON:", error);
     });
 }
 
 function handleParkingMetersFinishedLoading() {
     initMap();
 }
+
+let locationSearchMarker = null;
+
+function toggleLocationSearch() {
+    const panel = document.getElementById("location-search-panel");
+    const input = document.getElementById("location-search-input");
+
+    panel.classList.toggle("search-open");
+
+    if (panel.classList.contains("search-open")) {
+        setTimeout(() => input.focus(), 300);
+    }
+}
+
+async function searchLocation() {
+    const input = document.getElementById("location-search-input");
+    const message = document.getElementById("location-search-message");
+    const resultsContainer = document.getElementById("location-search-results");
+
+    const query = input.value.trim();
+
+    if (!query) {
+        message.textContent = "Please enter a street address or location.";
+        return;
+    }
+
+    resultsContainer.innerHTML = "";
+    message.textContent = "Searching...";
+
+    try {
+        const url = new URL("https://nominatim.openstreetmap.org/search");
+        url.searchParams.set("q", query);
+        url.searchParams.set("format", "jsonv2");
+        url.searchParams.set("limit", "5");
+        url.searchParams.set("countrycodes", "us");
+
+        const response = await fetch(url.toString(), {
+            headers: {
+                "Accept": "application/json"
+            }
+        });
+
+        if (!response.ok) {
+            throw new Error("Search request failed.");
+        }
+
+        const results = await response.json();
+
+        if (!results.length) {
+            message.textContent = "No locations found. Try another search.";
+            return;
+        }
+
+        message.textContent = "Select a location:";
+
+        results.forEach(result => {
+            const button = document.createElement("button");
+
+            button.type = "button";
+            button.className = "location-search-result";
+            button.textContent = result.display_name;
+
+            button.addEventListener("click", () => {
+                selectSearchLocation(result);
+            });
+
+            resultsContainer.appendChild(button);
+        });
+
+    } catch (error) {
+        console.error("Location search error:", error);
+        message.textContent = "Unable to search right now. Please try again.";
+    }
+}
+
+function addLocationMarker(lat, lng, displayName, moveMap = false) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+    if (moveMap) {
+        map.setView([lat, lng], 18);
+    }
+
+    if (locationSearchMarker) {
+        map.removeLayer(locationSearchMarker);
+    }
+
+    locationSearchMarker = L.marker([lat, lng]).addTo(map);
+
+    const result = {
+        lat: String(lat),
+        lon: String(lng),
+        display_name: displayName
+    };
+
+    const popupContent = document.createElement("div");
+
+    const address = document.createElement("div");
+    address.textContent = result.display_name;
+    address.style.marginBottom = "8px";
+
+    // Note display
+    let popupNote = "";
+
+    const noteDisplay = document.createElement("div");
+    noteDisplay.style.marginBottom = "10px";
+    noteDisplay.style.display = "none";
+
+    // Note label
+    const noteLabel = document.createElement("div");
+    noteLabel.textContent = "NOTE";
+    noteLabel.style.color = "007bff";
+    noteLabel.style.fontWeight = "normal";
+    noteLabel.style.fontSize = "8px";
+    noteLabel.style.marginBottom = "2px";
+    noteLabel.style.textAlign = "center";
+
+    // User's note box
+    const noteBox = document.createElement("div");
+    noteBox.style.padding = "8px 10px";
+    noteBox.style.border = "1px solid #999";
+    noteBox.style.borderRadius = "3px";
+    noteBox.style.whiteSpace = "pre-wrap";
+
+    const noteText = document.createElement("div");
+    noteText.style.color = "blue";
+    noteText.style.fontWeight = "bold";
+    noteText.style.fontSize = "17px";
+    noteText.style.textAlign = "left";
+
+    noteBox.appendChild(noteText);
+    noteDisplay.appendChild(noteLabel);
+    noteDisplay.appendChild(noteBox);
+
+    // Button container
+    const buttonContainer = document.createElement("div");
+    buttonContainer.style.display = "flex";
+    buttonContainer.style.gap = "5px";
+    buttonContainer.style.justifyContent = "flex-end";
+
+    // Add note button
+    const noteButton = document.createElement("button");
+    noteButton.textContent = "Add note";
+    noteButton.type = "button";
+    noteButton.className = "btn btn-default btn-sm";
+
+    noteButton.addEventListener("click", function() {
+        const noteArea = document.createElement("textarea");
+
+        noteArea.value = popupNote;
+        noteArea.placeholder = "Enter your note...";
+        noteArea.rows = 4;
+        noteArea.style.width = "100%";
+        noteArea.style.minWidth = "250px";
+        noteArea.style.padding = "8px";
+        noteArea.style.marginBottom = "8px";
+        noteArea.style.resize = "vertical";
+        noteArea.className = "form-control";
+
+        const saveButton = document.createElement("button");
+        saveButton.textContent = "Save note";
+        saveButton.type = "button";
+        saveButton.className = "btn btn-primary btn-sm";
+
+        const cancelButton = document.createElement("button");
+        cancelButton.textContent = "Cancel";
+        cancelButton.type = "button";
+        cancelButton.className = "btn btn-default btn-sm";
+        cancelButton.style.marginLeft = "5px";
+
+        const editor = document.createElement("div");
+        editor.appendChild(noteArea);
+        editor.appendChild(saveButton);
+        editor.appendChild(cancelButton);
+
+        buttonContainer.style.display = "none";
+        noteDisplay.style.display = "none";
+        popupContent.insertBefore(editor, buttonContainer);
+
+        saveButton.addEventListener("click", function(event) {
+            L.DomEvent.stopPropagation(event);
+            L.DomEvent.preventDefault(event);
+
+            popupNote = noteArea.value.trim();
+
+            noteText.textContent = popupNote;
+
+            noteDisplay.style.display = popupNote ? "block" : "none";
+            noteButton.textContent = popupNote ? "Edit note" : "Add note";
+
+            editor.remove();
+            buttonContainer.style.display = "flex";
+        });
+
+        cancelButton.addEventListener("click", function(event) {
+            L.DomEvent.stopPropagation(event);
+            L.DomEvent.preventDefault(event);
+            editor.remove();
+            buttonContainer.style.display = "flex";
+            noteDisplay.style.display = popupNote ? "block" : "none";
+        });
+
+        noteArea.focus();
+    });
+
+    // Select neighborhood button
+    const neighborhoodButton = document.createElement("button");
+    neighborhoodButton.textContent = "Select neighborhood";
+    neighborhoodButton.type = "button";
+    neighborhoodButton.className = "btn btn-default btn-sm";
+
+    neighborhoodButton.addEventListener("click", function() {
+        const neighborhoodName = Object.keys(neighborhoodFeatures).find(name =>
+            pointInNeighborhood(
+                lng,
+                lat,
+                neighborhoodFeatures[name].geometry
+            )
+        );
+
+        if (!neighborhoodName) {
+            neighborhoodButton.textContent = "Not found";
+            return;
+        }
+
+        const checkboxes = document.querySelectorAll(
+            '#neighborhood-form-checkboxes input[name="neighborhoods"]'
+        );
+
+        const checkbox = Array.from(checkboxes).find(
+            cb => cb.value === neighborhoodName
+        );
+
+        if (checkbox && !checkbox.checked) {
+            checkbox.checked = true;
+            checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+
+        neighborhoodButton.textContent = checkbox
+            ? "Selected"
+            : "Not found";
+    });
+
+    // Remove marker button
+    const removeButton = document.createElement("button");
+    removeButton.textContent = "Remove";
+    removeButton.type = "button";
+    removeButton.className = "btn btn-default btn-sm";
+
+    removeButton.addEventListener("click", function() {
+        map.removeLayer(locationSearchMarker);
+        locationSearchMarker = null;
+    });
+
+    buttonContainer.appendChild(noteButton);
+    buttonContainer.appendChild(neighborhoodButton);
+    buttonContainer.appendChild(removeButton);
+
+    popupContent.appendChild(address);
+    popupContent.appendChild(noteDisplay);
+    popupContent.appendChild(buttonContainer);
+
+    locationSearchMarker
+        .bindPopup(popupContent)
+        .openPopup();
+}
+
+function selectSearchLocation(result) {
+    const lat = Number(result.lat);
+    const lng = Number(result.lon);
+
+    addLocationMarker(lat, lng, result.display_name, true);
+
+    document.getElementById("location-search-panel")
+        .classList.remove("search-open");
+}
+
+document.getElementById("location-search-input")
+    .addEventListener("keydown", function(event) {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            searchLocation();
+        }
+    });
+
+document.getElementById("add-location-marker-button")
+    .addEventListener("click", function() {
+        if (!currentGeocodedLocation) return;
+
+        addLocationMarker(
+            currentGeocodedLocation.lat,
+            currentGeocodedLocation.lng,
+            currentGeocodedLocation.displayName,
+            false
+        );
+    });
 
 loadLocationsFromFile();
