@@ -21,6 +21,13 @@ var shouldShowMunicipalLots = false;
 
 let currentGeocodedLocation = null;
 
+let directionsData = null;
+let directionsOriginalStreets = [];
+let directionsStorageKey = null;
+let directionGeocodeCache = {};
+let lastGeocodeRequestTime = 0;
+let directionsRouteLayer = L.layerGroup();
+
 // false = all Boston lots
 // true = lots in selected neighborhoods only
 const FILTER_MUNICIPAL_LOTS_BY_NEIGHBORHOOD = true;
@@ -49,6 +56,8 @@ function initMap() {
     L.maplibreGL({
         style: "https://api.maptiler.com/maps/01a26ccd-217f-77ba-94dd-99c911db7159/style.json?key=wsl6admtVG6D28dsZyfp"
     }).addTo(map);
+
+    directionsRouteLayer.addTo(map);
 
     const mapLibreLayer = Object.values(map._layers).find(
         layer => layer instanceof L.MaplibreGL
@@ -181,6 +190,7 @@ function initMap() {
 
     setupSideNav();
     setupSearchButton();
+    setupDirectionsButton();
     setupCommentsNav();
     setupGetCurrentPosition();
     monitor_position(map);
@@ -251,6 +261,1006 @@ function setupSearchButton() {
     };
 
     navControl.addTo(map);
+}
+
+function setupDirectionsButton() {
+    const directionsButton = document.createElement("button");
+
+    directionsButton.id = "directions-control";
+    directionsButton.type = "button";
+    directionsButton.innerHTML = "&#128506;";
+    directionsButton.title = "Directions";
+    directionsButton.className = "map-control";
+
+    directionsButton.addEventListener("click", function() {
+        openDirections();
+    });
+
+    const directionsControl = L.control({ position: "topleft" });
+
+    directionsControl.onAdd = function() {
+        const container = L.DomUtil.create("div", "leaflet-bar");
+        container.appendChild(directionsButton);
+        L.DomEvent.disableClickPropagation(container);
+        return container;
+    };
+
+    directionsControl.addTo(map);
+}
+
+async function openDirections() {
+    document.getElementById("directions-panel").style.display = "block";
+
+    if (!directionsData) {
+        await loadDirections();
+    }
+}
+
+function closeDirections() {
+    document.getElementById("directions-panel").style.display = "none";
+}
+
+async function loadDirections() {
+    const list = document.getElementById("directions-list");
+    const title = document.getElementById("directions-title");
+
+    list.textContent = "Loading directions...";
+
+    try {
+        const response = await fetch("directions/roslindale.json");
+
+        if (!response.ok) {
+            throw new Error("Could not load directions JSON.");
+        }
+
+        directionsData = await response.json();
+
+        // Convert the new JSON route array into our working streets array.
+        directionsOriginalStreets = directionsData.route.map(
+            (segment, index) => ({
+                ...segment,
+                _originalIndex: index
+            })
+        );
+
+        // Create a separate copy for the working order.
+        directionsData.streets = directionsOriginalStreets.map(
+            segment => ({ ...segment })
+        );
+
+        // Create a separate saved-order key for each neighborhood.
+        directionsStorageKey =
+            "taggerMapDirectionsOrder:" +
+            encodeURIComponent(directionsData.neighborhood);
+
+        // Restore a previously saved order, if one exists.
+        try {
+            const savedOrder = JSON.parse(
+                localStorage.getItem(directionsStorageKey)
+            );
+
+            if (Array.isArray(savedOrder)) {
+                const originalByIndex = new Map(
+                    directionsOriginalStreets.map(
+                        segment => [segment._originalIndex, segment]
+                    )
+                );
+
+                const restored = savedOrder
+                    .map(index => originalByIndex.get(index))
+                    .filter(Boolean);
+
+                const restoredIndexes = new Set(
+                    restored.map(segment => segment._originalIndex)
+                );
+
+                // Include any new segments added to the JSON later.
+                directionsOriginalStreets.forEach(segment => {
+                    if (!restoredIndexes.has(segment._originalIndex)) {
+                        restored.push(segment);
+                    }
+                });
+
+                directionsData.streets = restored;
+            }
+        } catch (error) {
+            console.warn("Could not restore saved directions order:", error);
+        }
+
+        title.textContent = directionsData.neighborhood + " Directions";
+
+        displayDirections();
+
+    } catch (error) {
+        console.error("Directions loading error:", error);
+        list.textContent = "Unable to load directions. Check the JSON file location.";
+    }
+}
+
+async function geocodeDirectionPoint(street, intersection) {
+    const query =
+        street + " and " + intersection +
+        ", " + directionsData.neighborhood +
+        ", Boston, MA, USA";
+
+    // Reuse previously found coordinates.
+    if (directionGeocodeCache[query]) {
+        return directionGeocodeCache[query];
+    }
+
+    // Respect Nominatim's request rate limit.
+    const waitTime = Math.max(
+        0,
+        1100 - (Date.now() - lastGeocodeRequestTime)
+    );
+
+    if (waitTime > 0) {
+        await new Promise(resolve => setTimeout(resolve, waitTime));
+    }
+
+    const url = new URL("https://nominatim.openstreetmap.org/search");
+
+    url.searchParams.set("q", query);
+    url.searchParams.set("format", "jsonv2");
+    url.searchParams.set("limit", "1");
+    url.searchParams.set("countrycodes", "us");
+
+    lastGeocodeRequestTime = Date.now();
+
+    const response = await fetch(url.toString());
+
+    if (!response.ok) {
+        throw new Error("Geocoding failed: " + query);
+    }
+
+    const results = await response.json();
+
+    if (!results.length) {
+        throw new Error("Could not locate: " + query);
+    }
+
+    const coordinates = {
+        lat: Number(results[0].lat),
+        lon: Number(results[0].lon)
+    };
+
+    directionGeocodeCache[query] = coordinates;
+
+    return coordinates;
+}
+
+async function geocodeDirectionStreet(street) {
+    const query =
+        street + ", " +
+        directionsData.neighborhood +
+        ", Boston, MA, USA";
+
+    if (directionGeocodeCache[query]) {
+        return directionGeocodeCache[query];
+    }
+
+    const waitTime = Math.max(
+        0,
+        1100 - (Date.now() - lastGeocodeRequestTime)
+    );
+
+    if (waitTime > 0) {
+        await new Promise(resolve => setTimeout(resolve, waitTime));
+    }
+
+    const url = new URL(
+        "https://nominatim.openstreetmap.org/search"
+    );
+
+    url.searchParams.set("q", query);
+    url.searchParams.set("format", "jsonv2");
+    url.searchParams.set("limit", "1");
+    url.searchParams.set("countrycodes", "us");
+
+    lastGeocodeRequestTime = Date.now();
+
+    const response = await fetch(url.toString());
+
+    if (!response.ok) {
+        throw new Error("Street lookup failed: " + street);
+    }
+
+    const results = await response.json();
+
+    if (!results.length) {
+        throw new Error("Could not locate street: " + street);
+    }
+
+    const coordinates = {
+        lat: Number(results[0].lat),
+        lon: Number(results[0].lon)
+    };
+
+    directionGeocodeCache[query] = coordinates;
+
+    return coordinates;
+}
+
+async function getDirectionRoadData(street, nearbyPoint) {
+    const query = `
+        [out:json][timeout:25];
+        way["highway"]["name"="${street}"]
+        (around:1500,${nearbyPoint.lat},${nearbyPoint.lon});
+        out body;
+        >;
+        out body;
+    `;
+
+    const response = await fetch(
+        "https://overpass-api.de/api/interpreter",
+        {
+            method: "POST",
+            body: "data=" + encodeURIComponent(query)
+        }
+    );
+
+    if (!response.ok) {
+        throw new Error("OpenStreetMap lookup failed: " + street);
+    }
+
+    const data = await response.json();
+
+    const ways = data.elements.filter(
+        element => element.type === "way"
+    );
+
+    const nodes = new Map(
+        data.elements
+            .filter(element => element.type === "node")
+            .map(node => [node.id, node])
+    );
+
+    if (!ways.length) {
+        throw new Error("Could not find road geometry: " + street);
+    }
+
+    return { ways, nodes };
+}
+
+
+
+async function resolveDirectionIntersection(streetA, streetB) {
+    // Try both search directions.
+    const searches = [
+        [streetA, streetB],
+        [streetB, streetA]
+    ];
+
+    for (const [startingStreet, targetStreet] of searches) {
+        const approximatePoint =
+            await geocodeDirectionStreet(startingStreet);
+
+        const candidates = await locateDirectionStreet(
+            targetStreet,
+            approximatePoint
+        );
+
+        for (const candidate of candidates) {
+            const intersection = await findSharedDirectionIntersection(
+                startingStreet,
+                targetStreet,
+                candidate
+            );
+
+            if (intersection) {
+                return intersection;
+            }
+        }
+    }
+
+    console.warn(
+        "Could not find intersection:",
+        streetA,
+        "and",
+        streetB
+    );
+
+    return null;
+}
+
+async function resolveAndCacheDirectionIntersection(streetA, streetB) {
+    streetA = normalizeDirectionStreetName(streetA);
+    streetB = normalizeDirectionStreetName(streetB);
+
+    const cacheKey = [streetA, streetB].sort().join("|");
+
+    if (directionIntersectionCache.has(cacheKey)) {
+        return directionIntersectionCache.get(cacheKey);
+    }
+
+    const result = await resolveDirectionIntersection(
+        streetA,
+        streetB
+    );
+
+    directionIntersectionCache.set(cacheKey, result);
+
+    return result;
+}
+
+
+async function resolveDirectionSegmentEndpoints() {
+    const results = [];
+
+    for (const segment of directionsOriginalStreets) {
+        const resolved = {
+            street: segment.street,
+            from: null,
+            to: null
+        };
+
+        for (const endpoint of ["from", "to"]) {
+            const value = segment[endpoint].trim();
+
+            // Addresses and special endpoints are handled separately.
+            if (/^\d/.test(value) ||
+                /^(dead end|railroad)$/i.test(value)) {
+                continue;
+            }
+
+            try {
+                resolved[endpoint] =
+                    await resolveAndCacheDirectionIntersection(
+                        segment.street,
+                        value
+                    );
+            } catch (error) {
+                console.warn(
+                    "Could not resolve:",
+                    segment.street,
+                    endpoint,
+                    value,
+                    error
+                );
+            }
+        }
+
+        results.push(resolved);
+    }
+
+    return results;
+}
+
+function findSharedDirectionIntersection(roadA, roadB) {
+    const shared = [];
+
+    for (const wayA of roadA.ways) {
+        for (const wayB of roadB.ways) {
+            const commonIds = wayA.nodes.filter(
+                id => wayB.nodes.includes(id)
+            );
+
+            for (const id of commonIds) {
+                const node =
+                    roadA.nodes.get(id) ||
+                    roadB.nodes.get(id);
+
+                if (node) {
+                    shared.push({
+                        id: id,
+                        lat: node.lat,
+                        lon: node.lon
+                    });
+                }
+            }
+        }
+    }
+
+    // Remove duplicate intersection nodes.
+    return Array.from(
+        new Map(shared.map(node => [node.id, node])).values()
+    );
+}
+
+async function calculateDirectionRoute(start, end, mode = null) {
+    mode = mode || getDirectionsMode();
+
+    let costing = "auto";
+    let costingOptions = {};
+
+    if (mode === "walking") {
+        costing = "pedestrian";
+    } else if (mode === "highways") {
+        costingOptions = {
+            auto: {
+                use_highways: 1.0
+            }
+        };
+    } else {
+        costingOptions = {
+            auto: {
+                use_highways: 0.0
+            }
+        };
+    }
+
+    const request = {
+        locations: [
+            { lat: Number(start.lat), lon: Number(start.lng) },
+            { lat: Number(end.lat), lon: Number(end.lng) }
+        ],
+        costing: costing,
+        costing_options: costingOptions,
+        units: "kilometers"
+    };
+
+    const response = await fetch(
+        "https://valhalla1.openstreetmap.de/route",
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(request)
+        }
+    );
+
+    if (!response.ok) {
+        const errorText = await response.text();
+
+        console.error("Valhalla error:", response.status, errorText);
+        console.error("Request sent:", request);
+
+        throw new Error("Valhalla routing request failed: " + errorText);
+    }
+
+    const data = await response.json();
+
+    if (data.error || !data.trip || !data.trip.legs.length) {
+        throw new Error(
+            data.error || "No route could be calculated."
+        );
+    }
+
+    return {
+        distance: data.trip.legs[0].summary.length,
+        duration: data.trip.legs[0].summary.time,
+        maneuvers: data.trip.legs[0].maneuvers,
+        shape: data.trip.legs[0].shape
+    };
+}
+
+function drawDirectionRoute(shape, color = "#1976D2", weight = 5) {
+    const coordinates = decodeDirectionPolyline6(shape);
+
+    const latLngs = coordinates.map(point => [
+        point.lat,
+        point.lon
+    ]);
+
+    const line = L.polyline(latLngs, {
+        color: color,
+        weight: weight,
+        opacity: 0.85
+    });
+
+    directionsRouteLayer.addLayer(line);
+
+    return line;
+}
+
+
+async function drawAllDirectionRoutes() {
+    const button = document.getElementById("display-directions-button");
+
+    if (button.disabled) return;
+
+    button.disabled = true;
+    button.textContent = "Calculating...";
+
+    try {
+        if (!directionsData || !directionsData.streets.length) {
+            return;
+        }
+
+        directionsRouteLayer.clearLayers();
+
+        const streets = directionsData.streets;
+
+        for (let i = 0; i < streets.length; i++) {
+            const segment = streets[i];
+
+            try {
+                // Draw the actual street segment.
+                const route = await calculateDirectionRoute(
+                    segment.coords[0],
+                    segment.coords[1]
+                );
+
+                drawDirectionRoute(route.shape);
+
+                console.log(
+                    "Routed:",
+                    segment.street,
+                    route.distance,
+                    "km"
+                );
+
+                // Connect this segment to the next one.
+                if (i < streets.length - 1) {
+                    const nextSegment = streets[i + 1];
+
+                    const connectingRoute = await drawConnectingRoute(
+                        segment.coords[1],
+                        nextSegment.coords[0]
+                    );
+
+                    console.log(
+                        "Connected:",
+                        segment.street,
+                        "to",
+                        nextSegment.street,
+                        connectingRoute.distance,
+                        "km"
+                    );
+                }
+
+            } catch (error) {
+                console.error(
+                    "Could not route:",
+                    segment.street,
+                    error
+                );
+            }
+        }
+
+        const layers = directionsRouteLayer.getLayers();
+
+        if (layers.length) {
+            const bounds = layers.reduce(
+                (bounds, layer) => bounds.extend(layer.getBounds()),
+                L.latLngBounds([])
+            );
+
+            map.fitBounds(bounds, {
+                padding: [50, 50]
+            });
+        }
+
+    } finally {
+        button.disabled = false;
+        button.textContent = "Recalculate Routes";
+    }
+}
+
+async function drawConnectingRoute(start, end) {
+    const route = await calculateDirectionRoute(start, end);
+
+    drawDirectionRoute(route.shape, "#888888", 4);
+
+    return route;
+}
+
+
+async function testDirectionRoute() {
+    const segment = directionsData.streets[0];
+
+    const route = await calculateDirectionRoute(
+        segment.coords[0],
+        segment.coords[1]
+    );
+
+    directionsRouteLayer.clearLayers();
+
+    drawDirectionRoute(route.shape);
+
+    const bounds = directionsRouteLayer.getLayers()[0].getBounds();
+
+    map.fitBounds(bounds, {
+        padding: [50, 50]
+    });
+
+    console.log("Route result:", route);
+}
+
+function getDirectionsMode() {
+    return document.getElementById("directions-mode").value;
+}
+
+function displayDirections() {
+    const list = document.getElementById("directions-list");
+    list.innerHTML = "";
+
+    directionsData.streets.forEach((segment, index) => {
+        const row = document.createElement("div");
+        row.className = "direction-row";
+        row.dataset.originalIndex = segment._originalIndex;
+
+        const handle = document.createElement("div");
+        handle.className = "direction-drag-handle";
+        handle.innerHTML = "&#9776;";
+        handle.title = "Drag to reorder";
+
+        const number = document.createElement("div");
+        number.className = "direction-number";
+        number.textContent = index + 1;
+
+        const details = document.createElement("div");
+        details.className = "direction-details";
+
+        const street = document.createElement("strong");
+        street.textContent = segment.street;
+
+        const intersections = document.createElement("div");
+        intersections.className = "direction-intersections";
+        intersections.textContent =
+            "From " + segment.fromStreet + " to " + segment.toStreet;
+
+        details.appendChild(street);
+        details.appendChild(intersections);
+
+        row.appendChild(handle);
+        row.appendChild(number);
+        row.appendChild(details);
+
+        // Start dragging from the handle only.
+        handle.addEventListener("pointerdown", function(event) {
+            event.preventDefault();
+
+            const draggedRow = row;
+            const pointerId = event.pointerId;
+
+            draggedRow.classList.add("dragging");
+
+            function moveRow(moveEvent) {
+                if (moveEvent.pointerId !== pointerId) return;
+
+                moveEvent.preventDefault();
+
+                const element = document.elementFromPoint(
+                    moveEvent.clientX,
+                    moveEvent.clientY
+                );
+
+                const targetRow = element
+                    ? element.closest(".direction-row")
+                    : null;
+
+                if (!targetRow || targetRow === draggedRow) return;
+                if (targetRow.parentElement !== list) return;
+
+                const rect = targetRow.getBoundingClientRect();
+                const halfway = rect.top + rect.height / 2;
+
+                if (moveEvent.clientY < halfway) {
+                    list.insertBefore(draggedRow, targetRow);
+                } else {
+                    list.insertBefore(draggedRow, targetRow.nextSibling);
+                }
+            }
+
+            function finishDragging() {
+                document.removeEventListener("pointermove", moveRow);
+                document.removeEventListener("pointerup", finishDragging);
+                document.removeEventListener("pointercancel", finishDragging);
+
+                draggedRow.classList.remove("dragging");
+
+                // Save the new order.
+                // Save the new order using the original segment indexes.
+                const originalByIndex = new Map(
+                    directionsOriginalStreets.map(
+                        segment => [segment._originalIndex, segment]
+                    )
+                );
+
+                directionsData.streets = Array.from(list.children).map(
+                    item => originalByIndex.get(Number(item.dataset.originalIndex))
+                );
+
+                // Save the order in this browser.
+                localStorage.setItem(
+                    directionsStorageKey,
+                    JSON.stringify(
+                        directionsData.streets.map(segment => segment._originalIndex)
+                    )
+                );
+
+                displayDirections();
+            }
+
+            document.addEventListener("pointermove", moveRow);
+            document.addEventListener("pointerup", finishDragging);
+            document.addEventListener("pointercancel", finishDragging);
+        });
+
+        list.appendChild(row);
+    });
+}
+
+function resetDirectionsOrder() {
+    if (!directionsOriginalStreets.length) return;
+
+    // Restore the original JSON/CSV order.
+    directionsData.streets = directionsOriginalStreets.map(
+        segment => ({ ...segment })
+    );
+
+    // Remove the saved order from this browser.
+    localStorage.removeItem(directionsStorageKey);
+
+    // Refresh the displayed list.
+    displayDirections();
+}
+
+
+// Decode Valhalla's encoded polyline6 geometry.
+function decodeDirectionPolyline6(encoded) {
+    let index = 0;
+    let lat = 0;
+    let lon = 0;
+    const coordinates = [];
+
+    function decodeValue() {
+        let result = 0;
+        let shift = 0;
+        let byte;
+
+        do {
+            byte = encoded.charCodeAt(index++) - 63;
+            result |= (byte & 0x1f) << shift;
+            shift += 5;
+        } while (byte >= 0x20);
+
+        return (result & 1)
+            ? ~(result >> 1)
+            : (result >> 1);
+    }
+
+    while (index < encoded.length) {
+        lat += decodeValue();
+        lon += decodeValue();
+
+        coordinates.push({
+            lat: lat / 1000000,
+            lon: lon / 1000000
+        });
+    }
+
+    return coordinates;
+}
+
+
+// Get road geometry from Valhalla.
+async function locateDirectionStreet(street, point) {
+    const response = await fetch(
+        "https://valhalla1.openstreetmap.de/locate",
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                locations: [{
+                    lat: point.lat,
+                    lon: point.lon,
+                    street: street
+                }],
+                costing: "auto",
+                verbose: true
+            })
+        }
+    );
+
+    if (!response.ok) {
+        throw new Error("Valhalla locate failed: " + street);
+    }
+
+    const data = await response.json();
+
+    if (!data.length || !data[0].edges) {
+        return [];
+    }
+
+    return data[0].edges.flatMap(edge => {
+        const coordinates = decodeDirectionPolyline6(
+            edge.edge_info.shape
+        );
+
+        return coordinates.map((point, index) => ({
+            ...point,
+            nodeId: edge.edge_info.osm_node_ids[index],
+            street: edge.edge_info.names.join(", ")
+        }));
+    }).filter(point => point.nodeId != null);
+}
+
+
+// Calculate distance between two coordinates.
+function directionPointDistance(a, b) {
+    const radians = value => value * Math.PI / 180;
+
+    const lat1 = radians(a.lat);
+    const lat2 = radians(b.lat);
+    const dLat = lat2 - lat1;
+    const dLon = radians(b.lon - a.lon);
+
+    const value =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(lat1) * Math.cos(lat2) *
+        Math.sin(dLon / 2) ** 2;
+
+    return 6371000 * 2 *
+        Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
+}
+
+
+// Find an intersection between two streets.
+async function findSharedDirectionIntersection(
+    streetA,
+    streetB,
+    approximatePoint
+) {
+    const [pointsA, pointsB] = await Promise.all([
+        locateDirectionStreet(streetA, approximatePoint),
+        locateDirectionStreet(streetB, approximatePoint)
+    ]);
+
+    if (!pointsA.length || !pointsB.length) {
+        return null;
+    }
+
+    // First, look for an exact shared OSM node.
+    const pointsBById = new Map(
+        pointsB.map(point => [String(point.nodeId), point])
+    );
+
+    for (const pointA of pointsA) {
+        const pointB = pointsBById.get(String(pointA.nodeId));
+
+        if (pointB) {
+            return {
+                lat: pointA.lat,
+                lon: pointA.lon,
+                nodeId: pointA.nodeId,
+                method: "shared-node"
+            };
+        }
+    }
+
+    // No shared node found. Find the closest geometry points.
+    let closest = null;
+
+    for (const a of pointsA) {
+        for (const b of pointsB) {
+            const distance = directionPointDistance(a, b);
+
+            if (!closest || distance < closest.distance) {
+                closest = { a, b, distance };
+            }
+        }
+    }
+
+    if (!closest) {
+        return null;
+    }
+
+    // Search at the midpoint between the closest points.
+    const midpoint = {
+        lat: (closest.a.lat + closest.b.lat) / 2,
+        lon: (closest.a.lon + closest.b.lon) / 2
+    };
+
+    const response = await fetch(
+        "https://valhalla1.openstreetmap.de/locate",
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                locations: [midpoint],
+                costing: "auto",
+                verbose: true
+            })
+        }
+    );
+
+    if (!response.ok) {
+        throw new Error("Valhalla midpoint lookup failed.");
+    }
+
+    const data = await response.json();
+
+    if (!data.length || !data[0].edges) {
+        return null;
+    }
+
+    // Check whether a newly discovered edge connects
+    // a node from one street to a node from the other.
+    const idsA = new Set(pointsA.map(
+        point => String(point.nodeId)
+    ));
+
+    const idsB = new Set(pointsB.map(
+        point => String(point.nodeId)
+    ));
+
+    for (const edge of data[0].edges) {
+        const names = edge.edge_info.names || [];
+        const name = names.join(" ").toLowerCase();
+
+        const isStreetA = name.includes(streetA.toLowerCase());
+        const isStreetB = name.includes(streetB.toLowerCase());
+
+        const nodeIds = edge.edge_info.osm_node_ids || [];
+
+        if (isStreetA) {
+            const matchingNode = nodeIds.find(
+                id => idsB.has(String(id))
+            );
+
+            if (matchingNode != null) {
+                const coordinates = decodeDirectionPolyline6(
+                    edge.edge_info.shape
+                );
+
+                const index = nodeIds.findIndex(
+                    id => String(id) === String(matchingNode)
+                );
+
+                if (coordinates[index]) {
+                    return {
+                        ...coordinates[index],
+                        nodeId: matchingNode,
+                        method: "midpoint-edge",
+                        distance: closest.distance
+                    };
+                }
+            }
+        }
+
+        if (isStreetB) {
+            const matchingNode = nodeIds.find(
+                id => idsA.has(String(id))
+            );
+
+            if (matchingNode != null) {
+                const coordinates = decodeDirectionPolyline6(
+                    edge.edge_info.shape
+                );
+
+                const index = nodeIds.findIndex(
+                    id => String(id) === String(matchingNode)
+                );
+
+                if (coordinates[index]) {
+                    return {
+                        ...coordinates[index],
+                        nodeId: matchingNode,
+                        method: "midpoint-edge",
+                        distance: closest.distance
+                    };
+                }
+            }
+        }
+    }
+
+    return null;
+}
+
+const directionIntersectionCache = new Map();
+
+function normalizeDirectionStreetName(street) {
+    return street.trim().replace(
+        /\b(St|Rd|Ave|Blvd|Hwy|Dr|Ln|Ct|Pl)\.?$/i,
+        suffix => ({
+            st: "Street",
+            rd: "Road",
+            ave: "Avenue",
+            blvd: "Boulevard",
+            hwy: "Highway",
+            dr: "Drive",
+            ln: "Lane",
+            ct: "Court",
+            pl: "Place"
+        }[suffix.replace(".", "").toLowerCase()])
+    );
 }
 
 function setupCommentsNav() {
