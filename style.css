@@ -40,6 +40,10 @@ body {
     min-width: 150px;
 }
 
+.leaflet-popup textarea {
+    font-size: 16px !important;
+}
+
 .leaflet-popup-content-wrapper {
     border-radius: 8px;
 }
