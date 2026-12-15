@@ -263,7 +263,14 @@ function setupSearchButton() {
     navControl.addTo(map);
 }
 
+
 function setupDirectionsButton() {
+    const urlParams = new URLSearchParams(window.location.search);
+
+    if (urlParams.get("admin") !== "true") {
+        return;
+    }
+
     const directionsButton = document.createElement("button");
 
     directionsButton.id = "directions-control";
@@ -287,6 +294,7 @@ function setupDirectionsButton() {
 
     directionsControl.addTo(map);
 }
+
 
 async function openDirections() {
     document.getElementById("directions-panel").style.display = "block";
