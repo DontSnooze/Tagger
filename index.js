@@ -8,6 +8,12 @@ var parkingMeters = [];
 var neighborhoodLayers = {};
 var routeLayers = {};
 var meterLayer = L.layerGroup();
+
+let illegalParkingLayer = L.layerGroup();
+let shouldShowIllegalParking = false;
+let illegalParkingReports = [];
+let illegalParkingDetails = {};
+
 var residentParkingSignsLayer = L.layerGroup();
 var residentParkingSigns = [];
 var shouldShowResidentParkingSigns = false;
@@ -153,6 +159,28 @@ function initMap() {
                 municipalLotsLayer.addTo(map);
             } else {
                 map.removeLayer(municipalLotsLayer);
+            }
+        });
+    }
+
+    const illegalParkingCheckbox = document.getElementById(
+        "settings-showIllegalParking"
+    );
+
+    if (illegalParkingCheckbox) {
+        illegalParkingCheckbox.addEventListener("change", async function() {
+            shouldShowIllegalParking = this.checked;
+
+            if (this.checked) {
+                if (illegalParkingReports.length === 0) {
+                    await loadIllegalParkingReports();
+                } else {
+                    refreshIllegalParkingReports();
+                }
+
+                illegalParkingLayer.addTo(map);
+            } else {
+                map.removeLayer(illegalParkingLayer);
             }
         });
     }
@@ -1414,6 +1442,17 @@ function getSettingsFromQuery() {
         shouldShowMunicipalLots = true;
         municipalLotsCheckbox.checked = true;
     }
+
+    const illegalParkingCheckbox = document.getElementById(
+        "settings-showIllegalParking"
+    );
+
+    const showIllegalParkingString = searchParams.get("showIllegalParking");
+
+    if (showIllegalParkingString === "true") {
+        shouldShowIllegalParking = true;
+        illegalParkingCheckbox.checked = true;
+    }
 }
 
 function addMarkers(locations, color, routeLayer) {
@@ -1614,6 +1653,10 @@ function loadNeighborhoodBoundaries() {
                     refreshResidentParkingSigns();
                     refreshParkingMeters();
                     refreshMunicipalParkingLots();
+
+                    if (shouldShowIllegalParking) {
+                        refreshIllegalParkingReports();
+                    }
                 });
 
                 const title = document.createElement("div");
@@ -2186,6 +2229,224 @@ function testMeterSchedules() {
             parseMeterSchedule(policy)
         );
     });
+}
+
+async function loadIllegalParkingReports() {
+    const url =
+        "https://data.boston.gov/api/3/action/datastore_search" +
+        "?resource_id=254adca6-64ab-4c5c-9fc0-a6da622be185" +
+        "&filters=%7B%22case_topic%22%3A%22Illegal%20Parking%22%2C%22case_status%22%3A%22In%20progress%22%7D" +
+        "&limit=1000";
+
+    try {
+        const response = await fetch(url);
+
+        if (!response.ok) {
+            throw new Error("Boston API request failed.");
+        }
+
+        const data = await response.json();
+
+        if (!data.success) {
+            throw new Error("Boston API returned an error.");
+        }
+
+        illegalParkingReports = data.result.records;
+
+        console.log(
+            "Illegal parking reports loaded:",
+            illegalParkingReports.length
+        );
+
+        refreshIllegalParkingReports();
+
+    } catch (error) {
+        console.error("Unable to load illegal parking reports:", error);
+    }
+}
+
+async function loadIllegalParkingDetails(report) {
+    if (illegalParkingDetails[report.case_id]) {
+        return illegalParkingDetails[report.case_id];
+    }
+
+    try {
+        const response = await fetch(
+            "https://311.boston.gov/open311/v2/requests/" +
+            encodeURIComponent(report.case_id) +
+            ".json"
+        );
+
+        if (!response.ok) {
+            throw new Error("Unable to load report details.");
+        }
+
+        const data = await response.json();
+
+        const details = data[0] || null;
+
+        illegalParkingDetails[report.case_id] = details;
+
+        return details;
+
+    } catch (error) {
+        console.error(
+            "Unable to load details for:",
+            report.case_id,
+            error
+        );
+
+        return null;
+    }
+}
+
+function refreshIllegalParkingReports() {
+    illegalParkingLayer.clearLayers();
+
+    const selectedNeighborhoods = getSelectedNeighborhoods();
+
+    if (selectedNeighborhoods.length === 0) {
+        return;
+    }
+
+    illegalParkingReports.forEach(report => {
+        const lat = Number(report.latitude);
+        const lng = Number(report.longitude);
+
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+            return;
+        }
+
+        let neighborhoodName = null;
+
+        for (const name of selectedNeighborhoods) {
+            const feature = neighborhoodFeatures[name];
+
+            if (
+                feature &&
+                pointInNeighborhood(lng, lat, feature.geometry)
+            ) {
+                neighborhoodName = name;
+                break;
+            }
+        }
+
+        if (!neighborhoodName) {
+            return;
+        }
+
+        const photoUrl = report.submitted_photo || report.closed_photo;
+
+        const marker = L.marker([lat, lng], {
+            icon: L.divIcon({
+                className: "illegal-parking-marker",
+                html: `<span>&#9742;</span>`,
+                iconSize: [28, 28],
+                iconAnchor: [14, 14]
+            })
+        });
+
+        const popup = document.createElement("div");
+
+        const title = document.createElement("strong");
+        title.textContent = "Illegal Parking Report";
+        popup.appendChild(title);
+
+        const details = [
+            ["Report Number", report.case_id],
+            ["Address", report.full_address],
+            ["Neighborhood", neighborhoodName],
+            ["Date Reported", report.open_date],
+            ["Status", report.case_status],
+            ["On Time", report.on_time]
+        ];
+
+        details.forEach(([label, value]) => {
+            if (
+                value !== null &&
+                value !== undefined &&
+                value !== ""
+            ) {
+                const line = document.createElement("div");
+                line.textContent = label + ": " + value;
+                popup.appendChild(line);
+            }
+        });
+
+        marker.bindPopup(popup);
+        marker.addTo(illegalParkingLayer);
+
+        // Load original complaint and photos
+        loadIllegalParkingDetails(report).then(details => {
+            if (!details) {
+                return;
+            }
+
+            // Use the first available photo
+            const photos = details.extended_attributes?.photos || [];
+            const photoUrl = photos.length > 0
+                ? photos[0].media_url
+                : null;
+
+            // Update marker icon
+            const markerIcon = L.divIcon({
+                className: "illegal-parking-marker",
+                html: photoUrl
+                    ? `<img src="${photoUrl}" alt="">`
+                    : `<span>&#9742;</span>`,
+                iconSize: [28, 28],
+                iconAnchor: [14, 14]
+            });
+
+            marker.setIcon(markerIcon);
+
+            // Add original complaint to popup
+            if (details.description) {
+                const complaint = document.createElement("div");
+                complaint.style.marginTop = "8px";
+                complaint.style.paddingTop = "8px";
+                complaint.style.borderTop = "1px solid #ccc";
+
+                const heading = document.createElement("strong");
+                heading.textContent = "Original Complaint";
+
+                const description = document.createElement("div");
+                description.textContent = details.description;
+                description.style.marginTop = "4px";
+                description.style.whiteSpace = "pre-wrap";
+
+                complaint.appendChild(heading);
+                complaint.appendChild(description);
+
+                popup.appendChild(complaint);
+            }
+
+            // Display submitted photo in popup
+            if (photoUrl) {
+                const imageContainer = document.createElement("div");
+                imageContainer.style.marginTop = "10px";
+                imageContainer.style.textAlign = "center";
+
+                const image = document.createElement("img");
+                image.src = photoUrl;
+                image.alt = "Illegal parking report photo";
+                image.style.maxWidth = "100%";
+                image.style.maxHeight = "220px";
+                image.style.width = "auto";
+                image.style.height = "auto";
+                image.style.objectFit = "contain";
+                image.style.borderRadius = "4px";
+
+                imageContainer.appendChild(image);
+                popup.appendChild(imageContainer);
+            }
+        });
+    });
+
+    console.log(
+        "Illegal parking reports displayed:",
+        illegalParkingLayer.getLayers().length
+    );
 }
 
 function getResidentParkingStatus(signCode) {
