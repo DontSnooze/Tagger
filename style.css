@@ -379,13 +379,14 @@ input[type='checkbox']:checked {
 }
 
 .directions-route-action {
+    display: flex;
+    gap: 8px;
     margin-bottom: 12px;
 }
 
 .directions-route-action button {
-    width: 100%;
+    flex: 1;
     padding: 9px;
-    background: #337ab7;
     color: white;
     border: none;
     border-radius: 4px;
@@ -393,8 +394,61 @@ input[type='checkbox']:checked {
     font-size: 14px;
 }
 
-.directions-route-action button:hover {
+#display-directions-button {
+    background: #337ab7;
+}
+
+#display-directions-button:hover {
     background: #286090;
+}
+
+#clear-directions-button {
+    background: #777;
+}
+
+#clear-directions-button:hover {
+    background: #555;
+}
+
+.direction-number-marker {
+    background: transparent;
+    border: none;
+    transition: none !important;
+}
+
+.direction-number-marker div {
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #1976D2;
+    color: white;
+    border: 2px solid white;
+    border-radius: 50%;
+    font-size: 14px;
+    font-weight: bold;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.5);
+}
+
+.direction-arrow-icon {
+    background: transparent;
+    border: none;
+    transition: none !important;
+}
+
+.direction-arrow {
+    color: #1976D2;
+    font-size: 23px;
+    font-weight: bold;
+    line-height: 22px;
+    text-shadow:
+        -1px -1px white,
+        1px -1px white,
+        -1px 1px white,
+        1px 1px white;
+    transition: none !important;
+    pointer-events: none;
 }
 
 #buy-me-coffee {

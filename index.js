@@ -295,7 +295,6 @@ function setupDirectionsButton() {
     directionsControl.addTo(map);
 }
 
-
 async function openDirections() {
     document.getElementById("directions-panel").style.display = "block";
 
@@ -733,7 +732,29 @@ async function calculateDirectionRoute(start, end, mode = null) {
     };
 }
 
-function drawDirectionRoute(shape, color = "#1976D2", weight = 5) {
+function getDirectionBearing(start, end) {
+    const toRadians = degrees => degrees * Math.PI / 180;
+    const toDegrees = radians => radians * 180 / Math.PI;
+
+    const lat1 = toRadians(start[0]);
+    const lat2 = toRadians(end[0]);
+    const lngDiff = toRadians(end[1] - start[1]);
+
+    const y = Math.sin(lngDiff) * Math.cos(lat2);
+
+    const x =
+        Math.cos(lat1) * Math.sin(lat2) -
+        Math.sin(lat1) * Math.cos(lat2) * Math.cos(lngDiff);
+
+    return (toDegrees(Math.atan2(y, x)) + 360) % 360;
+}
+
+function drawDirectionRoute(
+    shape,
+    color = "#1976D2",
+    weight = 5,
+    routeNumber = null
+) {
     const coordinates = decodeDirectionPolyline6(shape);
 
     const latLngs = coordinates.map(point => [
@@ -749,9 +770,57 @@ function drawDirectionRoute(shape, color = "#1976D2", weight = 5) {
 
     directionsRouteLayer.addLayer(line);
 
+    // Add directional arrows along the route.
+    [0.25, 0.75].forEach(position => {
+        const index = Math.min(
+            Math.floor(latLngs.length * position),
+            latLngs.length - 2
+        );
+
+        if (index < 0) return;
+
+        const point = latLngs[index];
+        const nextPoint = latLngs[index + 1];
+
+        const bearing = getDirectionBearing(point, nextPoint);
+
+        const arrow = L.marker(point, {
+            icon: L.divIcon({
+                className: "direction-arrow-icon",
+                html:
+                    '<div class="direction-arrow" style="transform: rotate(' +
+                    (bearing + 90) +
+                    'deg)">&#10148;</div>',
+                iconSize: [22, 22],
+                iconAnchor: [11, 11]
+            }),
+            interactive: false
+        });
+
+        directionsRouteLayer.addLayer(arrow);
+    });
+
+    // Add a numbered marker in the middle of the route.
+    if (routeNumber !== null) {
+        const middlePoint = latLngs[
+            Math.floor(latLngs.length / 2)
+        ];
+
+        const numberMarker = L.marker(middlePoint, {
+            icon: L.divIcon({
+                className: "direction-number-marker",
+                html: "<div>" + routeNumber + "</div>",
+                iconSize: [30, 30],
+                iconAnchor: [15, 15]
+            }),
+            interactive: false
+        });
+
+        directionsRouteLayer.addLayer(numberMarker);
+    }
+
     return line;
 }
-
 
 async function drawAllDirectionRoutes() {
     const button = document.getElementById("display-directions-button");
@@ -780,7 +849,7 @@ async function drawAllDirectionRoutes() {
                     segment.coords[1]
                 );
 
-                drawDirectionRoute(route.shape);
+                drawDirectionRoute(route.shape, "#1976D2", 5, i + 1);
 
                 console.log(
                     "Routed:",
@@ -817,11 +886,13 @@ async function drawAllDirectionRoutes() {
             }
         }
 
-        const layers = directionsRouteLayer.getLayers();
+        const routeLines = directionsRouteLayer.getLayers().filter(
+            layer => layer instanceof L.Polyline
+        );
 
-        if (layers.length) {
-            const bounds = layers.reduce(
-                (bounds, layer) => bounds.extend(layer.getBounds()),
+        if (routeLines.length) {
+            const bounds = routeLines.reduce(
+                (bounds, line) => bounds.extend(line.getBounds()),
                 L.latLngBounds([])
             );
 
@@ -844,6 +915,13 @@ async function drawConnectingRoute(start, end) {
     return route;
 }
 
+function clearDirectionRoutes() {
+    directionsRouteLayer.clearLayers();
+
+    const button = document.getElementById("display-directions-button");
+
+    button.textContent = "Display Routes";
+}
 
 async function testDirectionRoute() {
     const segment = directionsData.streets[0];
