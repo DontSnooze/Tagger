@@ -129,6 +129,16 @@ body {
     padding: 4px 8px;
 }
 
+.marker-note-label {
+    font-weight: bold;
+    font-size: 11px;
+    white-space: nowrap;
+    border: none;
+    box-shadow: none;
+    background: white;
+    color: #333;
+}
+
 #left-nav-control,
 #search-location-control {
     font-size: 22px;
@@ -572,4 +582,16 @@ input[type='checkbox']:checked {
     margin: 0;
     overflow-wrap: anywhere;
     line-height: 1.2;
+}
+
+.marker-note-label {
+    font-weight: bold;
+    font-size: 11px;
+    white-space: nowrap;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    padding: 2px 5px;
+    background: white;
+    color: #333;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }

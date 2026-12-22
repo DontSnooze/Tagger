@@ -1660,8 +1660,8 @@ function loadNeighborhoodBoundaries() {
                 const neighborhoodLayer = L.geoJSON(feature, {
                     style: {
                         color: color,
-                        weight: 2.5,
-                        opacity: 1,
+                        weight: 5.5,
+                        opacity: 0.7,
                         fillOpacity: 0
                     },
 
@@ -3095,11 +3095,7 @@ function addLocationMarker(lat, lng, displayName, moveMap = false) {
         map.setView([lat, lng], 18);
     }
 
-    if (locationSearchMarker) {
-        map.removeLayer(locationSearchMarker);
-    }
-
-    locationSearchMarker = L.marker([lat, lng]).addTo(map);
+    const locationSearchMarker = L.marker([lat, lng]).addTo(map);
 
     const result = {
         lat: String(lat),
@@ -3197,6 +3193,19 @@ function addLocationMarker(lat, lng, displayName, moveMap = false) {
 
             popupNote = noteArea.value.trim();
 
+            const shortNote = popupNote.split(/\s+/).slice(0, 2).join(" ");
+
+            if (shortNote) {
+                locationSearchMarker.bindTooltip(shortNote, {
+                    permanent: true,
+                    direction: "top",
+                    offset: [0, -10],
+                    className: "marker-note-label"
+                }).openTooltip();
+            } else {
+                locationSearchMarker.unbindTooltip();
+            }
+
             noteText.textContent = popupNote;
 
             noteDisplay.style.display = popupNote ? "block" : "none";
@@ -3263,7 +3272,6 @@ function addLocationMarker(lat, lng, displayName, moveMap = false) {
 
     removeButton.addEventListener("click", function() {
         map.removeLayer(locationSearchMarker);
-        locationSearchMarker = null;
     });
 
     buttonContainer.appendChild(noteButton);
