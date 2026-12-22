@@ -32,7 +32,6 @@
       Buy Me a Coffee
     </a>
     
-    
     <div id="leftNav" class="sideNav">
 
         <form id="route-form">
@@ -92,63 +91,77 @@
                 </div>
 
                 <div id="route-form-settings-checkboxes">
+                    <div class="settings-grid">
 
-                    <label>
-                        <input type="checkbox" name="showParkingMeters"
-                            id="settings-showParkingMeters" value="true">
-                        <div class="navCheckBoxDiv" title="Show signs that are on right now">
-                            <span>Meters</span><br>
-                            <span class="tiny_description">[ ON NOW ]</span>
+                        <!-- METERS -->
+                        <div class="settings-row">
+                            <label>
+                                <input type="checkbox" name="showParkingMeters"
+                                    id="settings-showParkingMeters" value="true">
+                                <div class="navCheckBoxDiv">
+                                    <span>Meters</span><br>
+                                    <span class="tiny_description">[ ON NOW ]</span>
+                                </div>
+                            </label>
+                            <label>
+                                <input type="checkbox" id="settings-showAllMeters">
+                                <div class="navCheckBoxDiv">
+                                    <span>Show all</span><br>
+                                    <span class="tiny_description">[ SHOW OFF TOO ]</span>
+                                </div>
+                            </label>
                         </div>
-                    </label>
 
-                    <label>
-                        <input type="checkbox" id="settings-showAllMeters">
-                        <div class="navCheckBoxDiv" title="Show the signs that are off too">
-                            <span>Show all</span><br>
-                            <span class="tiny_description">[ SHOW OFF TOO ]</span>
+                        <!-- RESIDENT PARKING -->
+                        <div class="settings-row">
+                            <label>
+                                <input type="checkbox" name="showResidentParkingSigns"
+                                    id="settings-showResidentParkingSigns" value="true">
+                                <div class="navCheckBoxDiv">
+                                    <span>Resident Parking</span><br>
+                                    <span class="tiny_description">[ ON NOW ]</span>
+                                </div>
+                            </label>
+                            <label>
+                                <input type="checkbox" id="settings-showAllResidentSigns">
+                                <div class="navCheckBoxDiv">
+                                    <span>Show all</span><br>
+                                    <span class="tiny_description">[ SHOW OFF TOO ]</span>
+                                </div>
+                            </label>
                         </div>
-                    </label>
 
-                    <br>
-
-                    <label>
-                        <input type="checkbox" name="showResidentParkingSigns"
-                            id="settings-showResidentParkingSigns" value="true">
-                        <div class="navCheckBoxDiv" title="Show signs that are on right now">
-                            <span>Resident Parking</span><br>
-                            <span class="tiny_description">[ ON NOW ]</span>
+                        <!-- CITY PARKING LOTS -->
+                        <div class="settings-row">
+                            <label>
+                                <input type="checkbox" name="showMunicipalLots"
+                                    id="settings-showMunicipalLots" value="true">
+                                <div class="navCheckBoxDiv">
+                                    <span>City Parking Lots</span>
+                                </div>
+                            </label>
+                            <div></div>
                         </div>
-                    </label>
 
-                    <label>
-                        <input type="checkbox" id="settings-showAllResidentSigns">
-                        <div class="navCheckBoxDiv" title="Show the signs that are off too">
-                            <span>Show all</span><br>
-                            <span class="tiny_description">[ SHOW OFF TOO ]</span>
+                        <!-- ILLEGAL PARKING -->
+                        <div class="settings-row">
+                            <label>
+                                <input type="checkbox" name="showIllegalParking"
+                                    id="settings-showIllegalParking" value="true">
+                                <div class="navCheckBoxDiv">
+                                    <span>Illegal Parking Reports</span>
+                                </div>
+                            </label>
+                            <label>
+                                <input type="checkbox" id="settings-showAllIllegalParking">
+                                <div class="navCheckBoxDiv">
+                                    <span>Show all</span><br>
+                                    <span class="tiny_description">[ OLDER REPORTS TOO ]</span>
+                                </div>
+                            </label>
                         </div>
-                    </label>
 
-                    <br>
-
-                    <label>
-                        <input type="checkbox" name="showMunicipalLots"
-                            id="settings-showMunicipalLots" value="true">
-                        <div class="navCheckBoxDiv">
-                            <span>City Parking Lots</span>
-                        </div>
-                    </label>
-
-                    <br>
-
-                    <label>
-                        <input type="checkbox" name="showIllegalParking"
-                            id="settings-showIllegalParking" value="true">
-                        <div class="navCheckBoxDiv" title="Show open 311 illegal parking reports">
-                            <span>Illegal Parking Reports</span>
-                        </div>
-                    </label>
-
+                    </div>
                 </div>
 
             </div>
@@ -210,7 +223,8 @@
 
 
     <div id="directions-panel">
-        
+
+        <!-- FIXED HEADER -->
         <div class="directions-header">
             <strong id="directions-title">Directions</strong>
             <div>
@@ -219,38 +233,58 @@
             </div>
         </div>
 
-        <div class="directions-route-action">
-            <button
-                type="button"
-                id="display-directions-button"
-                onclick="drawAllDirectionRoutes()">
-                Display Routes
-            </button>
+        <!-- FIXED ROUTE CONTROLS -->
+        <div class="directions-controls">
 
-            <button
-                type="button"
-                id="clear-directions-button"
-                onclick="clearDirectionRoutes()">
-                Clear Routes
-            </button>
+            <div class="directions-route-action">
+                <button
+                    type="button"
+                    id="display-directions-button"
+                    onclick="drawAllDirectionRoutes()">
+                    Display Routes
+                </button>
+
+                <button
+                    type="button"
+                    id="clear-directions-button"
+                    onclick="clearDirectionRoutes()">
+                    Clear Routes
+                </button>
+            </div>
+
+            <div class="directions-options">
+                <label for="directions-mode">Travel mode:</label>
+
+                <select id="directions-mode">
+                    <option value="local">Driving - Local streets</option>
+                    <option value="highways">Driving - Include highways</option>
+                    <option value="walking">Walking</option>
+                </select>
+            </div>
+
         </div>
 
-        <div class="directions-options">
-            <label for="directions-mode">Travel mode:</label>
-
-            <select id="directions-mode">
-                <option value="local">Driving - Local streets</option>
-                <option value="highways">Driving - Include highways</option>
-                <option value="walking">Walking</option>
-            </select>
-        </div>
-        <!-- temporary -->
-        <button type="button" onclick="drawAllDirectionRoutes()">
-            Draw all routes
-        </button>
-
+        <!-- ONLY THIS SECTION SCROLLS -->
         <div id="directions-list"></div>
+
+        <!-- FIXED MAPS FOOTER -->
+        <div class="directions-map-footer">
+
+            <button
+                type="button"
+                id="open-apple-maps"
+                onclick="openDirectionsInAppleMaps()">
+                Open in Apple Maps
+            </button>
+
+            <button type="button" id="open-google-maps">
+                Open in Google Maps
+            </button>
+
+        </div>
+
     </div>
+
 
     <div id="map">Loading...</div>
 

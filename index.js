@@ -13,6 +13,7 @@ let illegalParkingLayer = L.layerGroup();
 let shouldShowIllegalParking = false;
 let illegalParkingReports = [];
 let illegalParkingDetails = {};
+let showAllIllegalParking = false;
 
 var residentParkingSignsLayer = L.layerGroup();
 var residentParkingSigns = [];
@@ -185,6 +186,17 @@ function initMap() {
         });
     }
 
+    const showAllIllegalParkingCheckbox = document.getElementById(
+        "settings-showAllIllegalParking"
+    );
+
+    if (showAllIllegalParkingCheckbox) {
+        showAllIllegalParkingCheckbox.addEventListener("change", function() {
+            showAllIllegalParking = this.checked;
+            refreshIllegalParkingReports();
+        });
+    }
+
     for (let i in includedLocations) {
         let locations = includedLocations[i];
         const isSelected = locationsFromQuery.includes(locations.name);
@@ -324,7 +336,7 @@ function setupDirectionsButton() {
 }
 
 async function openDirections() {
-    document.getElementById("directions-panel").style.display = "block";
+    document.getElementById("directions-panel").style.display = "flex";
 
     if (!directionsData) {
         await loadDirections();
@@ -1102,6 +1114,53 @@ function resetDirectionsOrder() {
     displayDirections();
 }
 
+function openDirectionsInAppleMaps() {
+    if (!directionsData || !directionsData.streets.length) {
+        alert("No directions available.");
+        return;
+    }
+
+    const points = [];
+
+    // Include both endpoints of every row, in its current order.
+    // Do not remove duplicates.
+    directionsData.streets.forEach(segment => {
+        points.push(segment.coords[0]);
+        points.push(segment.coords[1]);
+    });
+
+    if (points.length < 2) {
+        alert("Not enough route points.");
+        return;
+    }
+
+    const params = new URLSearchParams();
+
+    params.set(
+        "source",
+        `${points[0].lat},${points[0].lng}`
+    );
+
+    params.set(
+        "destination",
+        `${points[points.length - 1].lat},${points[points.length - 1].lng}`
+    );
+
+    // Include every intermediate point, preserving duplicates.
+    for (let i = 1; i < points.length - 1; i++) {
+        params.append(
+            "waypoint",
+            `${points[i].lat},${points[i].lng}`
+        );
+    }
+
+    params.set("mode", "driving");
+
+    window.open(
+        "https://maps.apple.com/directions?" + params.toString(),
+        "_blank"
+    );
+}
 
 // Decode Valhalla's encoded polyline6 geometry.
 function decodeDirectionPolyline6(encoded) {
@@ -2300,6 +2359,44 @@ async function loadIllegalParkingDetails(report) {
     }
 }
 
+function formatReportedDate(dateValue) {
+    const date = new Date(dateValue);
+
+    if (Number.isNaN(date.getTime())) {
+        return {
+            formatted: dateValue || "Unknown",
+            elapsed: ""
+        };
+    }
+
+    const formatted = date.toLocaleString("en-US", {
+        month: "numeric",
+        day: "numeric",
+        year: "2-digit",
+        hour: "numeric",
+        minute: "2-digit"
+    });
+
+    const elapsedMs = Date.now() - date.getTime();
+    const minutes = Math.floor(elapsedMs / 60000);
+    const hours = Math.floor(minutes / 60);
+    const days = Math.floor(hours / 24);
+
+    let elapsed;
+
+    if (minutes < 1) {
+        elapsed = "Just now";
+    } else if (minutes < 60) {
+        elapsed = `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+    } else if (hours < 24) {
+        elapsed = `${hours} hour${hours === 1 ? "" : "s"} ago`;
+    } else {
+        elapsed = `${days} day${days === 1 ? "" : "s"} ago`;
+    }
+
+    return { formatted, elapsed };
+}
+
 function refreshIllegalParkingReports() {
     illegalParkingLayer.clearLayers();
 
@@ -2310,6 +2407,22 @@ function refreshIllegalParkingReports() {
     }
 
     illegalParkingReports.forEach(report => {
+
+        // By default, only show reports from the last 24 hours
+        if (!showAllIllegalParking) {
+            const reportedAt = new Date(report.open_date).getTime();
+            const ageMs = Date.now() - reportedAt;
+            const twentyFourHours = 24 * 60 * 60 * 1000;
+
+            if (
+                !Number.isFinite(reportedAt) ||
+                ageMs < 0 ||
+                ageMs > twentyFourHours
+            ) {
+                return;
+            }
+        }
+
         const lat = Number(report.latitude);
         const lng = Number(report.longitude);
 
@@ -2352,11 +2465,14 @@ function refreshIllegalParkingReports() {
         title.textContent = "Illegal Parking Report";
         popup.appendChild(title);
 
+        const reportedDate = formatReportedDate(report.open_date);
+
         const details = [
-            ["Report Number", report.case_id],
             ["Address", report.full_address],
             ["Neighborhood", neighborhoodName],
-            ["Date Reported", report.open_date],
+            ["Date Reported", reportedDate.formatted],
+            ["Time Passed", reportedDate.elapsed],
+            ["Report Number", report.case_id],
             ["Status", report.case_status],
             ["On Time", report.on_time]
         ];

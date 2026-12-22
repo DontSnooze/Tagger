@@ -185,7 +185,6 @@ input[type='checkbox']:checked {
     background: blue;
 }
 
-
 /* Street location search panel */
 #location-search-panel {
     position: absolute;
@@ -270,16 +269,57 @@ input[type='checkbox']:checked {
 #directions-panel {
     display: none;
     position: absolute;
-    top: 60px;
+    top: 10px;
+    bottom: 10px;
     left: 10px;
     z-index: 1100;
     width: 320px;
-    max-height: 75%;
-    overflow-y: auto;
+    overflow: hidden;
     background: white;
     padding: 12px;
     border-radius: 5px;
     box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+
+    display: none;
+    flex-direction: column;
+}
+
+.directions-controls {
+    flex-shrink: 0;
+}
+
+.directions-header {
+    flex-shrink: 0;
+}
+
+#directions-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.directions-map-footer {
+    flex-shrink: 0;
+    display: flex;
+    gap: 8px;
+    padding-top: 10px;
+    margin-top: 10px;
+    border-top: 1px solid #ddd;
+}
+
+.directions-map-footer button {
+    flex: 1;
+    padding: 10px 5px;
+    border: none;
+    border-radius: 4px;
+    background: #337ab7;
+    color: white;
+    font-size: 13px;
+}
+
+.directions-map-footer button:hover {
+    background: #286090;
 }
 
 .directions-header {
@@ -492,4 +532,44 @@ input[type='checkbox']:checked {
 #buy-me-coffee:hover {
     background: #f5cf00;
     text-decoration: none;
+}
+
+.settings-info {
+    margin-bottom: 5px;
+}
+
+/* TWO-COLUMN SETTINGS GRID */
+
+#route-form-settings-checkboxes .settings-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 12px;
+    row-gap: 10px;
+}
+
+#route-form-settings-checkboxes .settings-row {
+    display: contents;
+}
+
+#route-form-settings-checkboxes .settings-row > label,
+#route-form-settings-checkboxes .settings-row > div {
+    display: flex;
+    align-items: flex-start;
+    min-width: 0;
+    margin: 0;
+    white-space: normal;
+    font-weight: 800;
+}
+
+#route-form-settings-checkboxes .settings-row input[type="checkbox"] {
+    flex-shrink: 0;
+    margin: 3px 5px 0 0;
+}
+
+#route-form-settings-checkboxes .navCheckBoxDiv {
+    float: none;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
 }
