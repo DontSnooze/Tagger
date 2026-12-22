@@ -524,6 +524,25 @@ input[type='checkbox']:checked {
     object-fit: cover;
 }
 
+.refresh-parking-button {
+    border: none;
+    background: transparent;
+    font-size: 30px;
+    font-weight: bold;
+    cursor: pointer;
+    padding: 2px 8px;
+    margin-left: 8px;
+    color: #1976D2;
+    line-height: 1;
+    min-width: 32px;
+    min-height: 32px;
+}
+
+.refresh-parking-button:disabled {
+    opacity: 0.4;
+    cursor: wait;
+}
+
 #buy-me-coffee {
     position: fixed;
     bottom: 12px;
@@ -542,10 +561,6 @@ input[type='checkbox']:checked {
 #buy-me-coffee:hover {
     background: #f5cf00;
     text-decoration: none;
-}
-
-.settings-info {
-    margin-bottom: 5px;
 }
 
 /* TWO-COLUMN SETTINGS GRID */

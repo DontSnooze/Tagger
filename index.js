@@ -186,6 +186,28 @@ function initMap() {
         });
     }
 
+    const refreshIllegalParkingButton = document.getElementById(
+        "refresh-illegal-parking"
+    );
+
+    if (refreshIllegalParkingButton) {
+        refreshIllegalParkingButton.addEventListener("click", async function(event) {
+            event.preventDefault();
+            event.stopPropagation();
+
+            if (this.disabled) return;
+
+            this.disabled = true;
+            this.innerHTML = "&#10227;";
+
+            try {
+                await loadIllegalParkingReports();
+            } finally {
+                this.disabled = false;
+            }
+        });
+    }
+
     const showAllIllegalParkingCheckbox = document.getElementById(
         "settings-showAllIllegalParking"
     );

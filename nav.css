@@ -109,7 +109,9 @@
 
 /* Settings checkbox layout */
 #route-form-settings-checkboxes {
-    overflow: visible;
+    max-height: 255px;
+    overflow-y: auto;
+    overflow-x: hidden;
 }
 
 
@@ -142,7 +144,7 @@
     border-top: 1px solid #ddd;
     box-shadow: 0 -2px 5px rgba(0,0,0,0.08);
     overflow: hidden;
-    max-height: 250px;
+    max-height: 260px;
     opacity: 1;
     transition:
         max-height 0.35s ease,
@@ -198,7 +200,8 @@
     border-right: 1px solid #0066cc;
     border-top: 1px solid #0066cc;
     border-bottom: 1px solid #0066cc;
-    border-radius: 4px
+    border-radius: 4px;
+    margin-bottom: 5px;
 }
 
 /* =========================================
