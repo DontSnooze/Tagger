@@ -109,7 +109,7 @@
 
 /* Settings checkbox layout */
 #route-form-settings-checkboxes {
-    max-height: 255px;
+    max-height: 230px;
     overflow-y: auto;
     overflow-x: hidden;
 }
@@ -202,6 +202,11 @@
     border-bottom: 1px solid #0066cc;
     border-radius: 4px;
     margin-bottom: 5px;
+}
+
+/* Hide route pins while keeping route lines visible */
+#map.hide-route-pins .custom-map-pin {
+    display: none;
 }
 
 /* =========================================

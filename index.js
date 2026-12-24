@@ -99,6 +99,34 @@ function initMap() {
 
     getSettingsFromQuery();
 
+    const ROUTE_PINS_STORAGE_KEY = "taggerMapShowRoutePins";
+
+    const showRoutePinsCheckbox = document.getElementById(
+        "settings-showRoutePins"
+    );
+
+    // Default to showing route pins unless the user previously turned them off.
+    showRoutePinsCheckbox.checked =
+        localStorage.getItem(ROUTE_PINS_STORAGE_KEY) !== "false";
+
+    showRoutePinsCheckbox.addEventListener("change", function() {
+        localStorage.setItem(
+            ROUTE_PINS_STORAGE_KEY,
+            this.checked
+        );
+
+        map.getContainer().classList.toggle(
+            "hide-route-pins",
+            !this.checked
+        );
+    });
+
+    // Apply the saved preference when the map loads.
+    map.getContainer().classList.toggle(
+        "hide-route-pins",
+        !showRoutePinsCheckbox.checked
+    );
+
     const parkingMetersCheckbox = document.getElementById(
         "settings-showParkingMeters"
     );
