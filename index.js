@@ -84,6 +84,16 @@ function initMap() {
 
     loadNeighborhoodBoundaries();
 
+    getSavedCustomPins().forEach(pin => {
+        addLocationMarker(
+            Number(pin.lat),
+            Number(pin.lng),
+            pin.displayName,
+            false,
+            pin
+        );
+    });
+
     let colorIndex = 0;
     const locationsFromQuery = getLocationsFromQuery();
 
@@ -3037,6 +3047,26 @@ function handleParkingMetersFinishedLoading() {
 }
 
 let locationSearchMarker = null;
+const CUSTOM_PINS_STORAGE_KEY = "taggerMapCustomPins";
+
+function getSavedCustomPins() {
+    try {
+        const pins = JSON.parse(
+            localStorage.getItem(CUSTOM_PINS_STORAGE_KEY)
+        );
+        return Array.isArray(pins) ? pins : [];
+    } catch (error) {
+        console.error("Unable to load custom pins:", error);
+        return [];
+    }
+}
+
+function saveCustomPins(pins) {
+    localStorage.setItem(
+        CUSTOM_PINS_STORAGE_KEY,
+        JSON.stringify(pins)
+    );
+}
 
 function toggleLocationSearch() {
     const panel = document.getElementById("location-search-panel");
@@ -3110,7 +3140,13 @@ async function searchLocation() {
     }
 }
 
-function addLocationMarker(lat, lng, displayName, moveMap = false) {
+function addLocationMarker(
+    lat,
+    lng,
+    displayName,
+    moveMap = false,
+    savedPin = null
+) {
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
 
     if (moveMap) {
@@ -3118,6 +3154,20 @@ function addLocationMarker(lat, lng, displayName, moveMap = false) {
     }
 
     const locationSearchMarker = L.marker([lat, lng]).addTo(map);
+
+    const customPin = savedPin || {
+        id: Date.now() + "-" + Math.random().toString(36).slice(2),
+        lat: lat,
+        lng: lng,
+        displayName: displayName,
+        note: ""
+    };
+
+    if (!savedPin) {
+        const savedPins = getSavedCustomPins();
+        savedPins.push(customPin);
+        saveCustomPins(savedPins);
+    }
 
     const result = {
         lat: String(lat),
@@ -3132,7 +3182,7 @@ function addLocationMarker(lat, lng, displayName, moveMap = false) {
     address.style.marginBottom = "8px";
 
     // Note display
-    let popupNote = "";
+    let popupNote = customPin.note || "";
 
     const noteDisplay = document.createElement("div");
     noteDisplay.style.marginBottom = "10px";
@@ -3160,6 +3210,9 @@ function addLocationMarker(lat, lng, displayName, moveMap = false) {
     noteText.style.fontSize = "17px";
     noteText.style.textAlign = "left";
 
+    noteText.textContent = popupNote;
+    noteDisplay.style.display = popupNote ? "block" : "none";
+
     noteBox.appendChild(noteText);
     noteDisplay.appendChild(noteLabel);
     noteDisplay.appendChild(noteBox);
@@ -3172,7 +3225,7 @@ function addLocationMarker(lat, lng, displayName, moveMap = false) {
 
     // Add note button
     const noteButton = document.createElement("button");
-    noteButton.textContent = "Add note";
+    noteButton.textContent = popupNote ? "Edit note" : "Add note";
     noteButton.type = "button";
     noteButton.className = "btn btn-default btn-sm";
 
@@ -3214,6 +3267,16 @@ function addLocationMarker(lat, lng, displayName, moveMap = false) {
             L.DomEvent.preventDefault(event);
 
             popupNote = noteArea.value.trim();
+
+            const savedPins = getSavedCustomPins();
+            const pinIndex = savedPins.findIndex(
+                pin => pin.id === customPin.id
+            );
+
+            if (pinIndex !== -1) {
+                savedPins[pinIndex].note = popupNote;
+                saveCustomPins(savedPins);
+            }
 
             const shortNote = popupNote.split(/\s+/).slice(0, 2).join(" ");
 
@@ -3294,6 +3357,12 @@ function addLocationMarker(lat, lng, displayName, moveMap = false) {
 
     removeButton.addEventListener("click", function() {
         map.removeLayer(locationSearchMarker);
+
+        const savedPins = getSavedCustomPins().filter(
+            pin => pin.id !== customPin.id
+        );
+
+        saveCustomPins(savedPins);
     });
 
     buttonContainer.appendChild(noteButton);
@@ -3304,9 +3373,22 @@ function addLocationMarker(lat, lng, displayName, moveMap = false) {
     popupContent.appendChild(noteDisplay);
     popupContent.appendChild(buttonContainer);
 
-    locationSearchMarker
-        .bindPopup(popupContent)
-        .openPopup();
+    const shortNote = popupNote.split(/\s+/).slice(0, 2).join(" ");
+
+    if (shortNote) {
+        locationSearchMarker.bindTooltip(shortNote, {
+            permanent: true,
+            direction: "top",
+            offset: [0, -10],
+            className: "marker-note-label"
+        }).openTooltip();
+    }
+
+    locationSearchMarker.bindPopup(popupContent);
+
+    if (!savedPin) {
+        locationSearchMarker.openPopup();
+    }
 }
 
 function selectSearchLocation(result) {
