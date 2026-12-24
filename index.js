@@ -1646,8 +1646,8 @@ function addMeter(location, title, color, layerGroup) {
 function drawLines(coordinates, color, routeLayer) {
     const line = L.polyline(coordinates, {
         color: color,
-        opacity: 0.6,
-        weight: 3
+        opacity: 0.7,
+        weight: 5.5
     });
 
     line.addTo(routeLayer);
