@@ -36,6 +36,8 @@ let directionGeocodeCache = {};
 let lastGeocodeRequestTime = 0;
 let directionsRouteLayer = L.layerGroup();
 
+let shouldShowLogs = false;
+
 // false = all Boston lots
 // true = lots in selected neighborhoods only
 const FILTER_MUNICIPAL_LOTS_BY_NEIGHBORHOOD = true;
@@ -184,6 +186,26 @@ function initMap() {
 
         showAllMeters = showAllMetersCheckbox.checked;
 
+        function updateShowAllMetersAvailability() {
+            const isEnabled = parkingMetersCheckbox.checked;
+
+            showAllMetersCheckbox.disabled = !isEnabled;
+
+            const label = showAllMetersCheckbox.closest("label");
+
+            if (label) {
+                label.style.opacity = isEnabled ? "1" : "0.4";
+                label.style.cursor = isEnabled ? "" : "not-allowed";
+            }
+        }
+
+        updateShowAllMetersAvailability();
+
+        parkingMetersCheckbox.addEventListener(
+            "change",
+            updateShowAllMetersAvailability
+        );
+
         showAllMetersCheckbox.addEventListener("change", function() {
             showAllMeters = this.checked;
 
@@ -212,6 +234,26 @@ function initMap() {
         }
 
         showAllResidentSigns = showAllResidentSignsCheckbox.checked;
+
+        function updateShowAllResidentAvailability() {
+            const isEnabled = residentParkingSignsCheckbox.checked;
+
+            showAllResidentSignsCheckbox.disabled = !isEnabled;
+
+            const label = showAllResidentSignsCheckbox.closest("label");
+
+            if (label) {
+                label.style.opacity = isEnabled ? "1" : "0.4";
+                label.style.cursor = isEnabled ? "" : "not-allowed";
+            }
+        }
+
+        updateShowAllResidentAvailability();
+
+        residentParkingSignsCheckbox.addEventListener(
+            "change",
+            updateShowAllResidentAvailability
+        );
 
         showAllResidentSignsCheckbox.addEventListener("change", function() {
             showAllResidentSigns = this.checked;
@@ -311,6 +353,27 @@ function initMap() {
         }
 
         showAllIllegalParking = showAllIllegalParkingCheckbox.checked;
+
+        function updateShowAllAvailability() {
+            const isEnabled = illegalParkingCheckbox.checked;
+
+            showAllIllegalParkingCheckbox.disabled = !isEnabled;
+
+            const showAllLabel =
+                showAllIllegalParkingCheckbox.closest("label");
+
+            if (showAllLabel) {
+                showAllLabel.style.opacity = isEnabled ? "1" : "0.4";
+                showAllLabel.style.cursor = isEnabled ? "" : "not-allowed";
+            }
+        }
+
+        updateShowAllAvailability();
+
+        illegalParkingCheckbox.addEventListener(
+            "change",
+            updateShowAllAvailability
+        );
 
         showAllIllegalParkingCheckbox.addEventListener("change", function() {
             showAllIllegalParking = this.checked;
@@ -2618,7 +2681,7 @@ async function loadIllegalParkingReports() {
 
             allReports = allReports.concat(reports);
 
-            console.log(
+            logMessage(
                 "Loaded Open311 batch:",
                 reports.length,
                 "Total:",
@@ -2649,7 +2712,7 @@ async function loadIllegalParkingReports() {
 
         illegalParkingReportsLoaded = true;
 
-        console.log(
+        logMessage(
             "Total illegal parking reports loaded from Open311:",
             illegalParkingReports.length
         );
@@ -2877,7 +2940,7 @@ function refreshIllegalParkingReports() {
         }
     });
 
-    console.log(
+    logMessage(
         "Illegal parking reports displayed:",
         illegalParkingLayer.getLayers().length
     );
@@ -3659,6 +3722,12 @@ function selectSearchLocation(result) {
 
     document.getElementById("location-search-panel")
         .classList.remove("search-open");
+}
+
+function logMessage(...args) {
+    if (shouldShowLogs) {
+        console.log(args)
+    }
 }
 
 document.getElementById("location-search-input")
