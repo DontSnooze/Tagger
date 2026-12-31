@@ -108,9 +108,9 @@ function initMap() {
         "settings-showRoutePins"
     );
 
-    // Default to showing route pins unless the user previously turned them off.
+    // Default to hiding route pins unless the user previously turned them on.
     showRoutePinsCheckbox.checked =
-        localStorage.getItem(ROUTE_PINS_STORAGE_KEY) !== "false";
+        localStorage.getItem(ROUTE_PINS_STORAGE_KEY) === "true";
 
     showRoutePinsCheckbox.addEventListener("change", function() {
         localStorage.setItem(
