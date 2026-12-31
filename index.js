@@ -11,6 +11,7 @@ var meterLayer = L.layerGroup();
 
 let illegalParkingLayer = L.layerGroup();
 let shouldShowIllegalParking = false;
+let illegalParkingReportsLoaded = false;
 let illegalParkingReports = [];
 let illegalParkingDetails = {};
 let showAllIllegalParking = false;
@@ -255,8 +256,8 @@ function initMap() {
             shouldShowIllegalParking = this.checked;
 
             if (this.checked) {
-                if (illegalParkingReports.length === 0) {
-                    await loadIllegalParkingReports();
+                if (!illegalParkingReportsLoaded) {
+                    loadIllegalParkingReports();
                 } else {
                     refreshIllegalParkingReports();
                 }
@@ -1997,6 +1998,23 @@ function loadNeighborhoodBoundaries() {
 
             loadResidentParkingSigns();
             loadMunicipalParkingLots();
+
+            // Restore Illegal Parking layer after neighborhood boundaries load
+            const initialIllegalParkingCheckbox = document.getElementById(
+                "settings-showIllegalParking"
+            );
+
+            if (initialIllegalParkingCheckbox && initialIllegalParkingCheckbox.checked) {
+                shouldShowIllegalParking = true;
+
+                illegalParkingLayer.addTo(map);
+
+                if (!illegalParkingReportsLoaded) {
+                    loadIllegalParkingReports();
+                } else {
+                    refreshIllegalParkingReports();
+                }
+            }
         })
         .catch(error => {
             console.error("Neighborhood boundaries error:", error);
@@ -2557,69 +2575,92 @@ function testMeterSchedules() {
     });
 }
 
+
 async function loadIllegalParkingReports() {
-    const resourceId = "254adca6-64ab-4c5c-9fc0-a6da622be185";
-    const limit = 1000;
-    let offset = 0;
+    const serviceCode = "3584f86f-3576-4cc3-93a4-9146b9302822";
+    const perPage = 300;
+
     let allReports = [];
+    let page = 1;
 
     try {
+        // Only request the last 24 hours unless Show All is enabled.
+        const params = new URLSearchParams({
+            service_code: serviceCode,
+            status: "open",
+            per_page: perPage
+        });
+
+        params.set(
+            "start_date",
+            new Date(
+                Date.now() - 7 * 24 * 60 * 60 * 1000
+            ).toISOString()
+        );
+
         while (true) {
-            const params = new URLSearchParams({
-                resource_id: resourceId,
-                filters: JSON.stringify({
-                    case_topic: "Illegal Parking",
-                    case_status: "In progress"
-                }),
-                limit: limit,
-                offset: offset
-            });
+            params.set("page", page);
 
-            const url =
-                "https://data.boston.gov/api/3/action/datastore_search?" +
-                params.toString();
-
-            const response = await fetch(url);
+            const response = await fetch(
+                "https://311.boston.gov/open311/v2/requests.json?" +
+                params.toString()
+            );
 
             if (!response.ok) {
-                throw new Error("Boston API request failed.");
+                throw new Error("Boston Open311 request failed.");
             }
 
-            const data = await response.json();
+            const reports = await response.json();
 
-            if (!data.success) {
-                throw new Error("Boston API returned an error.");
+            if (!Array.isArray(reports)) {
+                throw new Error("Unexpected Open311 response.");
             }
 
-            const records = data.result.records || [];
-
-            allReports = allReports.concat(records);
+            allReports = allReports.concat(reports);
 
             console.log(
-                "Loaded illegal parking batch:",
-                records.length,
+                "Loaded Open311 batch:",
+                reports.length,
                 "Total:",
                 allReports.length
             );
 
-            if (records.length < limit) {
+            if (reports.length < perPage) {
                 break;
             }
 
-            offset += records.length;
+            page++;
         }
 
-        illegalParkingReports = allReports;
+        // Convert Open311 fields to the existing Tagger format.
+        illegalParkingReports = allReports
+            .filter(report => report.status !== "closed")
+            .map(report => ({
+                case_id: report.service_request_id,
+                case_status: report.status,
+                open_date: report.requested_datetime,
+                full_address: report.address,
+                latitude: report.lat,
+                longitude: report.long,
+                submitted_photo: report.media_url,
+                closed_photo: null,
+                on_time: null
+            }));
+
+        illegalParkingReportsLoaded = true;
 
         console.log(
-            "Total illegal parking reports loaded:",
+            "Total illegal parking reports loaded from Open311:",
             illegalParkingReports.length
         );
 
         refreshIllegalParkingReports();
 
     } catch (error) {
-        console.error("Unable to load illegal parking reports:", error);
+        console.error(
+            "Unable to load illegal parking reports:",
+            error
+        );
     }
 }
 
@@ -2752,7 +2793,9 @@ function refreshIllegalParkingReports() {
         const marker = L.marker([lat, lng], {
             icon: L.divIcon({
                 className: "illegal-parking-marker",
-                html: `<span>&#9742;</span>`,
+                html: photoUrl
+                    ? `<img src="${photoUrl}" alt="">`
+                    : `<span>&#9742;</span>`,
                 iconSize: [28, 28],
                 iconAnchor: [14, 14]
             })
@@ -2792,70 +2835,46 @@ function refreshIllegalParkingReports() {
         marker.addTo(illegalParkingLayer);
 
         // Load original complaint and photos
-        loadIllegalParkingDetails(report).then(details => {
-            if (!details) {
-                return;
-            }
+        // Use complaint and photo already supplied by Open311
+        if (report.description) {
+            const complaint = document.createElement("div");
+            complaint.style.marginTop = "8px";
+            complaint.style.paddingTop = "8px";
+            complaint.style.borderTop = "1px solid #ccc";
 
-            // Use the first available photo
-            const photos = details.extended_attributes?.photos || [];
-            const photoUrl = photos.length > 0
-                ? photos[0].media_url
-                : null;
+            const heading = document.createElement("strong");
+            heading.textContent = "Original Complaint";
 
-            // Update marker icon
-            const markerIcon = L.divIcon({
-                className: "illegal-parking-marker",
-                html: photoUrl
-                    ? `<img src="${photoUrl}" alt="">`
-                    : `<span>&#9742;</span>`,
-                iconSize: [28, 28],
-                iconAnchor: [14, 14]
-            });
+            const description = document.createElement("div");
+            description.textContent = report.description;
+            description.style.marginTop = "4px";
+            description.style.whiteSpace = "pre-wrap";
 
-            marker.setIcon(markerIcon);
+            complaint.appendChild(heading);
+            complaint.appendChild(description);
 
-            // Add original complaint to popup
-            if (details.description) {
-                const complaint = document.createElement("div");
-                complaint.style.marginTop = "8px";
-                complaint.style.paddingTop = "8px";
-                complaint.style.borderTop = "1px solid #ccc";
+            popup.appendChild(complaint);
+        }
 
-                const heading = document.createElement("strong");
-                heading.textContent = "Original Complaint";
+        // Display submitted photo in popup
+        if (photoUrl) {
+            const imageContainer = document.createElement("div");
+            imageContainer.style.marginTop = "10px";
+            imageContainer.style.textAlign = "center";
 
-                const description = document.createElement("div");
-                description.textContent = details.description;
-                description.style.marginTop = "4px";
-                description.style.whiteSpace = "pre-wrap";
+            const image = document.createElement("img");
+            image.src = photoUrl;
+            image.alt = "Illegal parking report photo";
+            image.style.maxWidth = "100%";
+            image.style.maxHeight = "220px";
+            image.style.width = "auto";
+            image.style.height = "auto";
+            image.style.objectFit = "contain";
+            image.style.borderRadius = "4px";
 
-                complaint.appendChild(heading);
-                complaint.appendChild(description);
-
-                popup.appendChild(complaint);
-            }
-
-            // Display submitted photo in popup
-            if (photoUrl) {
-                const imageContainer = document.createElement("div");
-                imageContainer.style.marginTop = "10px";
-                imageContainer.style.textAlign = "center";
-
-                const image = document.createElement("img");
-                image.src = photoUrl;
-                image.alt = "Illegal parking report photo";
-                image.style.maxWidth = "100%";
-                image.style.maxHeight = "220px";
-                image.style.width = "auto";
-                image.style.height = "auto";
-                image.style.objectFit = "contain";
-                image.style.borderRadius = "4px";
-
-                imageContainer.appendChild(image);
-                popup.appendChild(imageContainer);
-            }
-        });
+            imageContainer.appendChild(image);
+            popup.appendChild(imageContainer);
+        }
     });
 
     console.log(
