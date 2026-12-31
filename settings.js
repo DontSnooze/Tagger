@@ -5,6 +5,7 @@ function selectAllRoutes() {
         checkbox.checked = true;
         map.addLayer(routeLayers[checkbox.value]);
     });
+    saveSelectedRoutes();
 }
 
 function deselectAllRoutes() {
@@ -14,6 +15,7 @@ function deselectAllRoutes() {
         checkbox.checked = false;
         map.removeLayer(routeLayers[checkbox.value]);
     });
+    saveSelectedRoutes();
 }
 
 function selectAllNeighborhoods() {
@@ -23,6 +25,12 @@ function selectAllNeighborhoods() {
         checkbox.checked = true;
         map.addLayer(neighborhoodLayers[checkbox.value]);
     });
+
+    saveSelectedNeighborhoods();
+
+    refreshResidentParkingSigns();
+    refreshParkingMeters();
+    refreshMunicipalParkingLots();
 }
 
 function deselectAllNeighborhoods() {
@@ -32,4 +40,10 @@ function deselectAllNeighborhoods() {
         checkbox.checked = false;
         map.removeLayer(neighborhoodLayers[checkbox.value]);
     });
+
+    saveSelectedNeighborhoods();
+
+    refreshResidentParkingSigns();
+    refreshParkingMeters();
+    refreshMunicipalParkingLots();
 }

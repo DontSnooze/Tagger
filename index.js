@@ -140,6 +140,11 @@ function initMap() {
         } else {
             map.removeLayer(meterLayer);
         }
+
+        localStorage.setItem(
+            "taggerMapShowParkingMeters",
+            this.checked
+        );
     });
 
     const residentParkingSignsCheckbox = document.getElementById(
@@ -155,6 +160,11 @@ function initMap() {
         } else {
             map.removeLayer(residentParkingSignsLayer);
         }
+
+        localStorage.setItem(
+            "taggerMapShowResidentParkingSigns",
+            this.checked
+        );
     });
 
     // Show all meters, or only meters where payment is currently required.
@@ -163,10 +173,24 @@ function initMap() {
     );
 
     if (showAllMetersCheckbox) {
+        const savedShowAllMeters = localStorage.getItem(
+            "taggerMapShowAllMeters"
+        );
+
+        if (savedShowAllMeters !== null) {
+            showAllMetersCheckbox.checked = savedShowAllMeters === "true";
+        }
+
         showAllMeters = showAllMetersCheckbox.checked;
 
         showAllMetersCheckbox.addEventListener("change", function() {
             showAllMeters = this.checked;
+
+            localStorage.setItem(
+                "taggerMapShowAllMeters",
+                this.checked
+            );
+
             refreshParkingMeters();
         });
     }
@@ -177,10 +201,25 @@ function initMap() {
     );
 
     if (showAllResidentSignsCheckbox) {
+        const savedShowAllResidentSigns = localStorage.getItem(
+            "taggerMapShowAllResidentSigns"
+        );
+
+        if (savedShowAllResidentSigns !== null) {
+            showAllResidentSignsCheckbox.checked =
+                savedShowAllResidentSigns === "true";
+        }
+
         showAllResidentSigns = showAllResidentSignsCheckbox.checked;
 
         showAllResidentSignsCheckbox.addEventListener("change", function() {
             showAllResidentSigns = this.checked;
+
+            localStorage.setItem(
+                "taggerMapShowAllResidentSigns",
+                this.checked
+            );
+
             refreshResidentParkingSigns();
         });
     }
@@ -199,6 +238,11 @@ function initMap() {
             } else {
                 map.removeLayer(municipalLotsLayer);
             }
+
+            localStorage.setItem(
+                "taggerMapShowMunicipalLots",
+                this.checked
+            );
         });
     }
 
@@ -221,6 +265,11 @@ function initMap() {
             } else {
                 map.removeLayer(illegalParkingLayer);
             }
+
+            localStorage.setItem(
+                "taggerMapShowIllegalParking",
+                this.checked
+            );
         });
     }
 
@@ -251,8 +300,25 @@ function initMap() {
     );
 
     if (showAllIllegalParkingCheckbox) {
+        const savedShowAllIllegalParking = localStorage.getItem(
+            "taggerMapShowAllIllegalParking"
+        );
+
+        if (savedShowAllIllegalParking !== null) {
+            showAllIllegalParkingCheckbox.checked =
+                savedShowAllIllegalParking === "true";
+        }
+
+        showAllIllegalParking = showAllIllegalParkingCheckbox.checked;
+
         showAllIllegalParkingCheckbox.addEventListener("change", function() {
             showAllIllegalParking = this.checked;
+
+            localStorage.setItem(
+                "taggerMapShowAllIllegalParking",
+                this.checked
+            );
+
             refreshIllegalParkingReports();
         });
     }
@@ -323,6 +389,8 @@ function setupSideNav() {
             } else {
                 map.removeLayer(routeLayer);
             }
+
+            saveSelectedRoutes();
         });
 
         const titleDivElement = document.createElement("div");
@@ -1505,14 +1573,75 @@ function addLineBreak(element) {
     element.appendChild(linebreak);
 }
 
+const ROUTES_STORAGE_KEY = "taggerMapSelectedRoutes";
+
 function getLocationsFromQuery() {
+    const savedRoutes = localStorage.getItem(ROUTES_STORAGE_KEY);
+
+    if (savedRoutes !== null) {
+        try {
+            const routes = JSON.parse(savedRoutes);
+            return Array.isArray(routes) ? routes : [];
+        } catch (error) {
+            console.error("Unable to load saved routes:", error);
+        }
+    }
+
+    // Use existing URL selections once, for compatibility.
     const searchParams = new URLSearchParams(window.location.search);
-    return searchParams.getAll("locations");
+    const routesFromUrl = searchParams.getAll("locations");
+
+    if (routesFromUrl.length > 0) {
+        localStorage.setItem(
+            ROUTES_STORAGE_KEY,
+            JSON.stringify(routesFromUrl)
+        );
+    }
+
+    return routesFromUrl;
 }
 
+function saveSelectedRoutes() {
+    const selectedRoutes = Array.from(
+        document.querySelectorAll(
+            "#route-form-checkboxes input[type=checkbox]:checked"
+        )
+    ).map(checkbox => checkbox.value);
+
+    localStorage.setItem(
+        ROUTES_STORAGE_KEY,
+        JSON.stringify(selectedRoutes)
+    );
+}
+
+const NEIGHBORHOODS_STORAGE_KEY = "taggerMapSelectedNeighborhoods";
+
 function getNeighborhoodsFromQuery() {
+    const savedNeighborhoods = localStorage.getItem(
+        NEIGHBORHOODS_STORAGE_KEY
+    );
+
+    if (savedNeighborhoods !== null) {
+        try {
+            const neighborhoods = JSON.parse(savedNeighborhoods);
+            return Array.isArray(neighborhoods) ? neighborhoods : [];
+        } catch (error) {
+            console.error("Unable to load saved neighborhoods:", error);
+        }
+    }
+
+    // Import existing URL selections the first time.
     const searchParams = new URLSearchParams(window.location.search);
-    return searchParams.getAll("neighborhoods");
+    const neighborhoodsFromUrl = searchParams.getAll("neighborhoods");
+
+    if (neighborhoodsFromUrl.length > 0) {
+        localStorage.setItem(
+            NEIGHBORHOODS_STORAGE_KEY,
+            JSON.stringify(neighborhoodsFromUrl)
+        );
+    }
+
+    return neighborhoodsFromUrl;
 }
 
 function getSettingsFromQuery() {
@@ -1527,12 +1656,29 @@ function getSettingsFromQuery() {
     );
 
     const showAreaString = searchParams.get("showAreaShade");
-    const showParkingMetersString = searchParams.get("showParkingMeters");
+    
+    const PARKING_METERS_STORAGE_KEY = "taggerMapShowParkingMeters";
 
-    if (showParkingMetersString === "true") {
-        shouldShowParkingMeters = true;
-        parkingMetersSettingsCheckbox.checked = true;
+    const savedParkingMeters = localStorage.getItem(
+        PARKING_METERS_STORAGE_KEY
+    );
+
+    if (savedParkingMeters !== null) {
+        shouldShowParkingMeters = savedParkingMeters === "true";
+    } else {
+        const showParkingMetersString = searchParams.get("showParkingMeters");
+
+        if (showParkingMetersString !== null) {
+            shouldShowParkingMeters = showParkingMetersString === "true";
+
+            localStorage.setItem(
+                PARKING_METERS_STORAGE_KEY,
+                shouldShowParkingMeters
+            );
+        }
     }
+
+    parkingMetersSettingsCheckbox.checked = shouldShowParkingMeters;
 
     if (showAreaString === "true" && shadeAreaSettingsCheckbox) {
         shouldShowAreaHighlight = true;
@@ -1543,35 +1689,87 @@ function getSettingsFromQuery() {
         "settings-showResidentParkingSigns"
     );
 
-    const showResidentParkingSignsString =
-        searchParams.get("showResidentParkingSigns");
+    const RESIDENT_SIGNS_STORAGE_KEY = "taggerMapShowResidentParkingSigns";
 
-    if (showResidentParkingSignsString === "true") {
-        shouldShowResidentParkingSigns = true;
-        residentParkingSignsCheckbox.checked = true;
+    const savedResidentSigns = localStorage.getItem(
+        RESIDENT_SIGNS_STORAGE_KEY
+    );
+
+    if (savedResidentSigns !== null) {
+        shouldShowResidentParkingSigns = savedResidentSigns === "true";
+    } else {
+        const showResidentParkingSignsString =
+            searchParams.get("showResidentParkingSigns");
+
+        if (showResidentParkingSignsString !== null) {
+            shouldShowResidentParkingSigns =
+                showResidentParkingSignsString === "true";
+
+            localStorage.setItem(
+                RESIDENT_SIGNS_STORAGE_KEY,
+                shouldShowResidentParkingSigns
+            );
+        }
     }
+
+    residentParkingSignsCheckbox.checked = shouldShowResidentParkingSigns;
+
+    const MUNICIPAL_LOTS_STORAGE_KEY = "taggerMapShowMunicipalLots";
+
+    const savedMunicipalLots = localStorage.getItem(
+        MUNICIPAL_LOTS_STORAGE_KEY
+    );
+
+    if (savedMunicipalLots !== null) {
+        shouldShowMunicipalLots = savedMunicipalLots === "true";
+    } else {
+        const showMunicipalLotsString = searchParams.get("showMunicipalLots");
+
+        if (showMunicipalLotsString !== null) {
+            shouldShowMunicipalLots = showMunicipalLotsString === "true";
+
+            localStorage.setItem(
+                MUNICIPAL_LOTS_STORAGE_KEY,
+                shouldShowMunicipalLots
+            );
+        }
+    }
+
 
     const municipalLotsCheckbox = document.getElementById(
         "settings-showMunicipalLots"
     );
 
-    const showMunicipalLotsString = searchParams.get("showMunicipalLots");
-
-    if (showMunicipalLotsString === "true") {
-        shouldShowMunicipalLots = true;
-        municipalLotsCheckbox.checked = true;
-    }
+    municipalLotsCheckbox.checked = shouldShowMunicipalLots;
 
     const illegalParkingCheckbox = document.getElementById(
         "settings-showIllegalParking"
     );
 
-    const showIllegalParkingString = searchParams.get("showIllegalParking");
+    const ILLEGAL_PARKING_STORAGE_KEY = "taggerMapShowIllegalParking";
 
-    if (showIllegalParkingString === "true") {
-        shouldShowIllegalParking = true;
-        illegalParkingCheckbox.checked = true;
+    const savedIllegalParking = localStorage.getItem(
+        ILLEGAL_PARKING_STORAGE_KEY
+    );
+
+    if (savedIllegalParking !== null) {
+        shouldShowIllegalParking = savedIllegalParking === "true";
+    } else {
+        const showIllegalParkingString =
+            searchParams.get("showIllegalParking");
+
+        if (showIllegalParkingString !== null) {
+            shouldShowIllegalParking =
+                showIllegalParkingString === "true";
+
+            localStorage.setItem(
+                ILLEGAL_PARKING_STORAGE_KEY,
+                shouldShowIllegalParking
+            );
+        }
     }
+
+    illegalParkingCheckbox.checked = shouldShowIllegalParking;
 }
 
 function addMarkers(locations, color, routeLayer) {
@@ -1776,6 +1974,8 @@ function loadNeighborhoodBoundaries() {
                     if (shouldShowIllegalParking) {
                         refreshIllegalParkingReports();
                     }
+
+                    saveSelectedNeighborhoods();
                 });
 
                 const title = document.createElement("div");
@@ -1898,6 +2098,13 @@ function getSelectedNeighborhoods() {
             "#neighborhood-form-checkboxes input[type=checkbox]:checked"
         )
     ).map(checkbox => checkbox.value);
+}
+
+function saveSelectedNeighborhoods() {
+    localStorage.setItem(
+        "taggerMapSelectedNeighborhoods",
+        JSON.stringify(getSelectedNeighborhoods())
+    );
 }
 
 function refreshResidentParkingSigns() {
@@ -2351,29 +2558,61 @@ function testMeterSchedules() {
 }
 
 async function loadIllegalParkingReports() {
-    const url =
-        "https://data.boston.gov/api/3/action/datastore_search" +
-        "?resource_id=254adca6-64ab-4c5c-9fc0-a6da622be185" +
-        "&filters=%7B%22case_topic%22%3A%22Illegal%20Parking%22%2C%22case_status%22%3A%22In%20progress%22%7D" +
-        "&limit=1000";
+    const resourceId = "254adca6-64ab-4c5c-9fc0-a6da622be185";
+    const limit = 1000;
+    let offset = 0;
+    let allReports = [];
 
     try {
-        const response = await fetch(url);
+        while (true) {
+            const params = new URLSearchParams({
+                resource_id: resourceId,
+                filters: JSON.stringify({
+                    case_topic: "Illegal Parking",
+                    case_status: "In progress"
+                }),
+                limit: limit,
+                offset: offset
+            });
 
-        if (!response.ok) {
-            throw new Error("Boston API request failed.");
+            const url =
+                "https://data.boston.gov/api/3/action/datastore_search?" +
+                params.toString();
+
+            const response = await fetch(url);
+
+            if (!response.ok) {
+                throw new Error("Boston API request failed.");
+            }
+
+            const data = await response.json();
+
+            if (!data.success) {
+                throw new Error("Boston API returned an error.");
+            }
+
+            const records = data.result.records || [];
+
+            allReports = allReports.concat(records);
+
+            console.log(
+                "Loaded illegal parking batch:",
+                records.length,
+                "Total:",
+                allReports.length
+            );
+
+            if (records.length < limit) {
+                break;
+            }
+
+            offset += records.length;
         }
 
-        const data = await response.json();
-
-        if (!data.success) {
-            throw new Error("Boston API returned an error.");
-        }
-
-        illegalParkingReports = data.result.records;
+        illegalParkingReports = allReports;
 
         console.log(
-            "Illegal parking reports loaded:",
+            "Total illegal parking reports loaded:",
             illegalParkingReports.length
         );
 
@@ -2702,32 +2941,6 @@ function getResidentParkingStatus(signCode) {
         color: "#28A745",
         status: "No restriction at current day and time"
     };
-}
-
-function selectAllNeighborhoods() {
-    document.querySelectorAll(
-        "#neighborhood-form-checkboxes input[type=checkbox]"
-    ).forEach(checkbox => {
-        checkbox.checked = true;
-        map.addLayer(neighborhoodLayers[checkbox.value]);
-    });
-
-    refreshResidentParkingSigns();
-    refreshParkingMeters();
-    refreshMunicipalParkingLots();
-}
-
-function deselectAllNeighborhoods() {
-    document.querySelectorAll(
-        "#neighborhood-form-checkboxes input[type=checkbox]"
-    ).forEach(checkbox => {
-        checkbox.checked = false;
-        map.removeLayer(neighborhoodLayers[checkbox.value]);
-    });
-
-    refreshResidentParkingSigns();
-    refreshParkingMeters();
-    refreshMunicipalParkingLots();
 }
 
 function municipalPointInRing(point, ring) {
