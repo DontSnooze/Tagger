@@ -142,6 +142,14 @@ function initMap() {
             meterLayer.addTo(map);
         } else {
             map.removeLayer(meterLayer);
+
+            showAllMetersCheckbox.checked = false;
+            showAllMeters = false;
+
+            localStorage.setItem(
+                "taggerMapShowAllMeters",
+                "false"
+            );
         }
 
         localStorage.setItem(
@@ -162,6 +170,14 @@ function initMap() {
             residentParkingSignsLayer.addTo(map);
         } else {
             map.removeLayer(residentParkingSignsLayer);
+
+            showAllResidentSignsCheckbox.checked = false;
+            showAllResidentSigns = false;
+
+            localStorage.setItem(
+                "taggerMapShowAllResidentSigns",
+                "false"
+            );
         }
 
         localStorage.setItem(
@@ -307,6 +323,14 @@ function initMap() {
                 illegalParkingLayer.addTo(map);
             } else {
                 map.removeLayer(illegalParkingLayer);
+
+                showAllIllegalParkingCheckbox.checked = false;
+                showAllIllegalParking = false;
+
+                localStorage.setItem(
+                    "taggerMapShowAllIllegalParking",
+                    "false"
+                );
             }
 
             localStorage.setItem(
