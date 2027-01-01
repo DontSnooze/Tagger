@@ -2958,6 +2958,13 @@ function refreshIllegalParkingReports() {
             image.style.height = "auto";
             image.style.objectFit = "contain";
             image.style.borderRadius = "4px";
+            image.style.cursor = "zoom-in";
+            image.title = "Click to view full-size image";
+
+            image.addEventListener("click", function(event) {
+                event.stopPropagation();
+                window.open(photoUrl, "_blank", "noopener,noreferrer");
+            });
 
             imageContainer.appendChild(image);
             popup.appendChild(imageContainer);
